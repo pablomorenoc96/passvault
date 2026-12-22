@@ -2,7 +2,7 @@
 
 ![PassVault Banner](assets/banner.png)
 
-A lightweight, offline desktop password manager for Windows written in Python and Tkinter.
+A lightweight, offline desktop password manager for Windows and Linux written in Python and Tkinter.
 
 PassVault stores your credentials in a locally encrypted database using AES-256-GCM and Argon2id. It runs completely offline, with no network sockets, no background telemetry, and no account subscriptions.
 
@@ -36,7 +36,7 @@ For detailed cryptographic specifications, file format structure, and the comple
 
 To be clear about the project's scope:
 
-- **No browser autofill extension:** You copy and paste credentials using keyboard shortcuts (`Ctrl+C`, `Ctrl+U`). The clipboard automatically clears after 30 seconds.
+- **No browser autofill extension:** You copy and paste credentials using keyboard shortcuts (`Ctrl+C`, `Ctrl+U`). The clipboard automatically clears after 30 seconds. On Linux, copies carry the mark that Klipper and other history managers honor to skip them; a manager that ignores it will keep a copy.
 - **No multi-device sync:** PassVault has zero networking code. If you need seamless synchronization across your phone and tablet, tools like Bitwarden or 1Password are much better choices.
 - **No password recovery:** Your master password is never stored. Decryption succeeds only if the GCM tag verifies. If you lose your master password, the data cannot be decrypted.
 
@@ -55,11 +55,20 @@ pip install -r requirements.txt
 python gestor_passwords.py
 ```
 
-Or double-click `Iniciar Gestor.bat` on Windows.
+Or double-click `Iniciar Gestor.bat` on Windows. On Linux, `./iniciar_gestor.sh` creates the environment and installs the libraries the first time; it needs Tk (`tk` on Arch, `python3-tk` and `python3-venv` on Debian and Ubuntu).
 
 ### Standalone Executable
 
 If you don't have Python installed, precompiled binaries are available in the [Releases](https://github.com/pablomorenoc96/passvault/releases) tab.
+
+On Linux, from 2.1.0 on:
+
+```bash
+tar -xzf PassVault-linux-x86_64.tar.gz && cd PassVault-linux-x86_64
+install -Dm755 passvault ~/.local/bin/passvault
+install -Dm644 passvault.desktop ~/.local/share/applications/passvault.desktop
+install -Dm644 passvault.svg ~/.local/share/icons/hicolor/scalable/apps/passvault.svg
+```
 
 ---
 
@@ -71,7 +80,9 @@ If you don't have Python installed, precompiled binaries are available in the [R
 | Backup | `%APPDATA%\GestorPasswords\vault.dat.bak` | Previous version rotated on save |
 | Preferences | `%APPDATA%\GestorPasswords\preferencias.json` | Theme and UI settings |
 
-**Portable mode:** If a `vault.dat` file exists in the same folder as the script or executable (such as on a USB flash drive), PassVault will use that local database instead of `%APPDATA%`.
+On Linux, all three are in `~/.local/share/GestorPasswords/` (or `$XDG_DATA_HOME/GestorPasswords/`).
+
+**Portable mode:** If a `vault.dat` file exists in the same folder as the script or executable (such as on a USB flash drive), PassVault will use that local database instead of the system one.
 
 ---
 

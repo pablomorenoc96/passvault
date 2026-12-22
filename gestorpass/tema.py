@@ -45,7 +45,21 @@ PALETAS = {
     },
 }
 
+# ``aplicar`` las cambia por la primera de cada lista que esté instalada.
 FUENTE = "Segoe UI"
+MONO = "Consolas"
+EMOJI = "Segoe UI Emoji"
+CANDIDATAS = {
+    "FUENTE": ("Segoe UI", "Noto Sans", "DejaVu Sans"),
+    "MONO": ("Consolas", "Noto Sans Mono", "DejaVu Sans Mono"),
+    "EMOJI": ("Segoe UI Emoji", "Noto Color Emoji", "Noto Emoji"),
+}
+
+
+def elegir_fuentes(root) -> None:
+    instaladas = set(tkfont.families(root))
+    for nombre, opciones in CANDIDATAS.items():
+        globals()[nombre] = next((o for o in opciones if o in instaladas), opciones[0])
 
 
 def fuentes() -> dict:
@@ -56,14 +70,15 @@ def fuentes() -> dict:
         "negrita": (FUENTE, 10, "bold"),
         "titulo": (FUENTE, 16, "bold"),
         "subtitulo": (FUENTE, 12, "bold"),
-        "mono": ("Consolas", 11),
-        "mono_grande": ("Consolas", 15, "bold"),
+        "mono": (MONO, 11),
+        "mono_grande": (MONO, 15, "bold"),
     }
 
 
 def aplicar(root, nombre: str) -> dict:
     """Aplica la paleta indicada a todos los estilos ttk. Devuelve la paleta."""
     c = PALETAS.get(nombre, PALETAS["oscuro"])
+    elegir_fuentes(root)
     f = fuentes()
 
     estilo = ttk.Style(root)
@@ -191,8 +206,12 @@ def aplicar(root, nombre: str) -> dict:
 
     estilo.configure("Vertical.TScrollbar", background=c["panel_alt"],
                      troughcolor=c["fondo"], bordercolor=c["fondo"],
+                     lightcolor=c["panel_alt"], darkcolor=c["panel_alt"],
                      arrowcolor=c["texto_tenue"], relief="flat")
-    estilo.map("Vertical.TScrollbar", background=[("active", c["borde"])])
+    estilo.map("Vertical.TScrollbar", background=[("disabled", c["fondo"]),
+                                                  ("active", c["borde"])],
+               lightcolor=[("disabled", c["fondo"])], darkcolor=[("disabled", c["fondo"])],
+               arrowcolor=[("disabled", c["fondo"])])
 
     estilo.configure("TNotebook", background=c["fondo"], bordercolor=c["borde"])
     estilo.configure("TNotebook.Tab", background=c["panel_alt"], foreground=c["texto_tenue"],

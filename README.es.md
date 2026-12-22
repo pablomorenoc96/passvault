@@ -2,7 +2,7 @@
 
 ![PassVault Banner](assets/banner.png)
 
-Gestor de contraseñas de escritorio para Windows, ligero y sin conexión a internet, desarrollado en Python y Tkinter.
+Gestor de contraseñas de escritorio para Windows y Linux, ligero y sin conexión a internet, desarrollado en Python y Tkinter.
 
 PassVault almacena tus credenciales en una base de datos cifrada localmente con AES-256-GCM y derivación de claves Argon2id. Funciona 100% desconectado: sin sockets de red, sin telemetría y sin cuentas ni suscripciones.
 
@@ -36,7 +36,7 @@ Para conocer la especificación criptográfica detallada, el formato binario y e
 
 Para mantener claras las expectativas sobre el alcance del proyecto:
 
-- **Sin extensión para navegador:** No rellena contraseñas automáticamente en el navegador. Las credenciales se copian con atajos de teclado (`Ctrl+C`, `Ctrl+U`). El portapapeles se limpia solo a los 30 segundos.
+- **Sin extensión para navegador:** No rellena contraseñas automáticamente en el navegador. Las credenciales se copian con atajos de teclado (`Ctrl+C`, `Ctrl+U`). El portapapeles se limpia solo a los 30 segundos. En Linux, lo copiado lleva la marca que Klipper y otros historiales respetan para no guardarlo; un historial que la ignore sí conservará una copia.
 - **Sin sincronización entre dispositivos:** PassVault no tiene código de red. Si necesitas sincronizar contraseñas entre tu teléfono móvil y tu computadora, herramientas como Bitwarden o 1Password son mucho más apropiadas.
 - **Sin recuperación de contraseña:** La contraseña maestra nunca se almacena en ninguna parte. Si la olvidas, es matemáticamente imposible recuperar los datos.
 
@@ -55,11 +55,20 @@ pip install -r requirements.txt
 python gestor_passwords.py
 ```
 
-O haciendo doble clic en `Iniciar Gestor.bat` en Windows.
+O haciendo doble clic en `Iniciar Gestor.bat` en Windows. En Linux, `./iniciar_gestor.sh` crea el entorno e instala las librerías la primera vez; necesita Tk (`tk` en Arch, `python3-tk` y `python3-venv` en Debian y Ubuntu).
 
-### Ejecutable independiente (.exe)
+### Ejecutable independiente
 
 Si no tienes Python instalado, hay binarios precompilados en la pestaña [Releases](https://github.com/pablomorenoc96/passvault/releases).
+
+En Linux, a partir de la 2.1.0:
+
+```bash
+tar -xzf PassVault-linux-x86_64.tar.gz && cd PassVault-linux-x86_64
+install -Dm755 passvault ~/.local/bin/passvault
+install -Dm644 passvault.desktop ~/.local/share/applications/passvault.desktop
+install -Dm644 passvault.svg ~/.local/share/icons/hicolor/scalable/apps/passvault.svg
+```
 
 ---
 
@@ -71,7 +80,9 @@ Si no tienes Python instalado, hay binarios precompilados en la pestaña [Releas
 | Respaldo | `%APPDATA%\GestorPasswords\vault.dat.bak` | Versión anterior rotada en cada guardado |
 | Preferencias | `%APPDATA%\GestorPasswords\preferencias.json` | Ajustes de tema e idioma |
 
-**Modo portable:** Si colocas un archivo `vault.dat` en la misma carpeta que el ejecutable o script (por ejemplo en una memoria USB), PassVault usará esa base de datos local en lugar de la de `%APPDATA%`.
+En Linux, los tres están en `~/.local/share/GestorPasswords/` (o en `$XDG_DATA_HOME/GestorPasswords/`).
+
+**Modo portable:** Si colocas un archivo `vault.dat` en la misma carpeta que el ejecutable o script (por ejemplo en una memoria USB), PassVault usará esa base de datos local en lugar de la del sistema.
 
 ---
 

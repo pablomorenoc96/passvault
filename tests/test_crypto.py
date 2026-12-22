@@ -67,7 +67,7 @@ def test_boveda_tampered_aad():
 
 
 def test_boveda_tampered_datos():
-    """Si se modifica el payload cifrado, GCM debe fallar con InvalidTag -> ContrasenaIncorrecta."""
+    """Un payload dañado se distingue de una contraseña incorrecta."""
     datos = {"secreto": "42"}
     cifrado = crypto.cifrar(datos, "password", kdf=KDF_TEST_SCRYPT)
 
@@ -77,5 +77,10 @@ def test_boveda_tampered_datos():
     archivo["datos"] = crypto._b64e(bytes(payload))
     manipulado = json.dumps(archivo).encode("utf-8")
 
-    with pytest.raises(ContrasenaIncorrecta):
+    with pytest.raises(BovedaCorrupta):
         crypto.descifrar(manipulado, "password")
+
+    # Las bóvedas de la 2.0 no llevan suma: ahí solo queda el fallo de GCM.
+    del archivo["suma"]
+    with pytest.raises(ContrasenaIncorrecta):
+        crypto.descifrar(json.dumps(archivo).encode("utf-8"), "password")

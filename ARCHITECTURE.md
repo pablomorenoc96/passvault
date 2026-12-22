@@ -66,7 +66,7 @@ In security engineering, defining what an application defends against—and what
 Like all desktop password managers (including Bitwarden, KeePassXC, and 1Password), PassVault cannot defend against an attacker who has already compromised the host operating system:
 
 1. **Kernel-level keyloggers or memory scrapers:** An adversary with root/SYSTEM privileges or malware active in the user session can read decrypted passwords from process memory or capture keystrokes.
-2. **Compromised clipboard monitors:** While PassVault auto-clears the clipboard after 30 seconds, third-party clipboard history managers (if running on the host) may log copied text.
+2. **Compromised clipboard monitors:** While PassVault auto-clears the clipboard after 30 seconds, third-party clipboard history managers (if running on the host) may log copied text. On Linux, copies carry the `x-kde-passwordManagerHint` mark, which only works with managers that honor it.
 3. **Master password loss:** There is no back-door, telemetry, or remote recovery mechanism. If the user forgets their master password, the data is unrecoverable.
 
 ---
@@ -119,19 +119,27 @@ The database is stored as an encoded JSON envelope with the following schema:
   },
   "sal": "<base64 encoded 16-byte salt>",
   "nonce": "<base64 encoded 12-byte nonce>",
-  "datos": "<base64 encoded ciphertext + 16-byte GCM authentication tag>"
+  "datos": "<base64 encoded ciphertext + 16-byte GCM authentication tag>",
+  "suma": "<hex SHA-256 of AAD + ciphertext>"
 }
 ```
+
+`suma` adds no security: anyone who alters the file can recompute it, and GCM is what
+authenticates the content. It only tells accidental damage apart from a wrong password,
+which GCM reports as the same error, so the backup can be tried. Files written by 2.0
+do not have it and still open.
 
 ### Atomic File Write Flow
 
 To ensure ACID-like durability on the local filesystem:
 
 1. Data is serialized and encrypted in memory.
-2. The payload is written to a temporary sibling file: `vault.dat.tmp`.
-3. Flushed to disk via `flush()` and `os.replace`.
-4. If an existing `vault.dat` exists, it is rotated to `vault.dat.bak`.
-5. The temporary file replaces `vault.dat` in an atomic filesystem operation.
+2. If `vault.dat` exists, it is copied to `vault.dat.bak` with the same steps 3 and 4.
+3. The payload is written to a temporary sibling file, `vault.dat.tmp`, readable only by its owner, and flushed with `flush()` and `fsync()`.
+4. `os.replace` swaps it in atomically, so `vault.dat` exists at every moment. On POSIX the directory is synced too.
+
+If `vault.dat` is damaged or missing, the backup is opened, the damaged file is renamed to
+`vault.dat.danada-<date>` and a new `vault.dat` is written. The backup is left untouched.
 
 ---
 

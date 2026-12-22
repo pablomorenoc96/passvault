@@ -5,7 +5,7 @@ a = Analysis(
     ['gestor_passwords.py'],
     pathex=[],
     binaries=[],
-    datas=[('assets/gestor.ico', 'assets')],
+    datas=[('assets/gestor.ico', 'assets'), ('assets/gestor.png', 'assets')],
     hiddenimports=[
         'argon2',
         'argon2.low_level',
@@ -46,5 +46,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='assets/gestor.ico',
+    icon='assets/gestor.ico',   # solo lo usa Windows
 )

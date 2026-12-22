@@ -4,7 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from . import fortaleza, i18n
+from . import fortaleza, i18n, tema
 from .escala import px
 from .widgets import BarraFortaleza, centrar
 
@@ -70,7 +70,7 @@ class VentanaAcceso(tk.Toplevel):
         marco = ttk.Frame(self, padding=32)
         marco.pack(fill="both", expand=True)
 
-        ttk.Label(marco, text="\U0001F510", font=("Segoe UI Emoji", 34)).pack()
+        ttk.Label(marco, text="\U0001F510", font=(tema.EMOJI, 34)).pack()
 
         titulos = {
             "crear": (i18n.t("access_create_title"), i18n.t("access_create_desc")),
@@ -85,7 +85,7 @@ class VentanaAcceso(tk.Toplevel):
 
         ttk.Label(marco, text=i18n.t("access_master_label"), style="Tenue.TLabel").pack(anchor="w")
         self.entry_pass = ttk.Entry(marco, textvariable=self.var_pass, show="•",
-                                    font=("Consolas", 11))
+                                    font=(tema.MONO, 11))
         self.entry_pass.pack(fill="x", pady=(4, 10), ipady=3)
         self.entry_pass.bind("<Return>", self._al_pulsar_enter)
 
@@ -99,7 +99,7 @@ class VentanaAcceso(tk.Toplevel):
 
             ttk.Label(marco, text=i18n.t("access_confirm_label"), style="Tenue.TLabel").pack(anchor="w")
             self.entry_pass2 = ttk.Entry(marco, textvariable=self.var_pass2, show="•",
-                                         font=("Consolas", 11))
+                                         font=(tema.MONO, 11))
             self.entry_pass2.pack(fill="x", pady=(4, 10), ipady=3)
             self.entry_pass2.bind("<Return>", self._al_pulsar_enter)
 

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=PassVault
+GenericName=Password manager
+GenericName[es]=Gestor de contraseñas
+Comment=Offline password manager
+Comment[es]=Gestor de contraseñas sin conexión
+Exec=passvault
+Icon=passvault
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;vault;contraseñas;claves;
+StartupWMClass=Passvault

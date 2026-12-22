@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox
 
 from . import config, escala, i18n, tema
 from .boveda import (Boveda, BovedaCorrupta, ContrasenaIncorrecta, Entrada,
-                     ErrorBoveda, buscar_excel_para_migrar)
+                     ErrorBoveda, buscar_excel_para_migrar, ruta_respaldo)
 from .escala import px
 from .ui_acceso import VentanaAcceso
 from .ui_dialogos import (DialogoAjustes, DialogoAuditoria, DialogoCambiarMaestra,
@@ -17,19 +17,30 @@ from .ui_generador import DialogoGenerador
 from .ui_principal import VentanaPrincipal
 
 
+REVISION_MS = 2000      # cada cuánto se revisa la inactividad
+SALTO_SUSPENSION = 20   # segundos sin revisar que delatan que el equipo se durmió
+
+
+def _ahora() -> float:
+    """Reloj que también avanza con el equipo suspendido.
+
+    En Linux ``time.monotonic`` se detiene al suspender: tras una noche con la
+    tapa cerrada, el bloqueo automático creería que no pasó nada.
+    """
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.monotonic()
+
+
 class App:
     def __init__(self):
         escala.activar()  # antes de crear la ventana: evita el texto borroso
-        self.root = tk.Tk()
+        self.root = tk.Tk(className="passvault")
         self.root.withdraw()
+        self.root.report_callback_exception = self._error_inesperado
         self.root.title(f"{config.APP_NAME} {config.APP_VERSION}")
 
-        icono = config.ruta_recurso("gestor.ico")
-        if icono:
-            try:
-                self.root.iconbitmap(default=str(icono))
-            except tk.TclError:
-                pass  # Sin icono se ve el de Tk, pero la app funciona igual.
+        self._poner_icono()
 
         self.prefs = config.cargar_preferencias()
         i18n.set_idioma(self.prefs.get("idioma", "auto"))
@@ -38,11 +49,35 @@ class App:
         self.boveda: Boveda | None = None
         self.ventana: VentanaPrincipal | None = None
         self.bloqueada = True
-        self._ultimo_uso = time.monotonic()
+        self.cerrando = False
+        self._ultimo_uso = self._ultima_revision = _ahora()
         self._tarea_bloqueo = None
         self._tarea_portapapeles = None
         self._tarea_aviso = None
         self._copiado = None
+
+    def _poner_icono(self) -> None:
+        windows = self.root.tk.call("tk", "windowingsystem") == "win32"
+        icono = config.ruta_recurso("gestor.ico" if windows else "gestor.png")
+        if not icono:
+            return
+        try:
+            if windows:
+                self.root.iconbitmap(default=str(icono))
+            else:
+                self._icono = tk.PhotoImage(file=str(icono))   # Tk no guarda la referencia
+                self.root.iconphoto(True, self._icono)
+        except tk.TclError:
+            pass  # Sin icono se ve el de Tk, pero la app funciona igual.
+
+    def _error_inesperado(self, tipo, valor, rastro) -> None:
+        """Lo que falle dentro de un botón se muestra; antes solo iba a la consola."""
+        if isinstance(valor, tk.TclError) and self.cerrando:
+            return
+        if not isinstance(valor, ErrorBoveda):
+            import traceback
+            traceback.print_exception(tipo, valor, rastro)
+        messagebox.showerror(config.APP_NAME, i18n.t("unexpected_error", error=valor))
 
     # ================================================================= arranque
     def ejecutar(self) -> None:
@@ -59,7 +94,7 @@ class App:
     def _sesion_inicial(self) -> bool:
         ruta = config.ruta_vault()
 
-        if not ruta.exists():
+        if not ruta.exists() and not ruta_respaldo(ruta).exists():
             acceso = VentanaAcceso(self.root, self.colores, "crear", ruta)
             maestra = acceso.esperar()
             if not maestra:
@@ -90,6 +125,8 @@ class App:
 
         self.boveda = estado["boveda"]
         self.bloqueada = False
+        if self.boveda.recuperada:
+            messagebox.showwarning(config.APP_NAME, i18n.t("vault_recovered"))
         return True
 
     def _ofrecer_migracion(self) -> None:
@@ -162,6 +199,8 @@ class App:
         archivo.add_separator()
         archivo.add_command(label="Exportar a Excel...", command=lambda: self.exportar("excel"))
         archivo.add_command(label="Exportar a CSV...", command=lambda: self.exportar("csv"))
+        archivo.add_command(label=i18n.t("export_keepassxc"),
+                            command=lambda: self.exportar("keepassxc"))
         archivo.add_separator()
         archivo.add_command(label="Bloquear\tCtrl+L", command=self.bloquear)
         archivo.add_command(label="Salir", command=self.salir)
@@ -186,14 +225,52 @@ class App:
 
     # =============================================================== inactividad
     def _marcar_actividad(self, _evento=None) -> None:
-        self._ultimo_uso = time.monotonic()
+        self._ultimo_uso = _ahora()
 
     def _vigilar_inactividad(self) -> None:
         minutos = int(self.prefs.get("minutos_autobloqueo", 5))
+        ahora = _ahora()
+        durmio = ahora - self._ultima_revision > SALTO_SUSPENSION
         if minutos > 0 and not self.bloqueada:
-            if time.monotonic() - self._ultimo_uso > minutos * 60:
+            if durmio or ahora - self._ultimo_uso > minutos * 60:
                 self.bloquear(automatico=True)
-        self._tarea_bloqueo = self.root.after(15000, self._vigilar_inactividad)
+        if self.cerrando:
+            return
+        self._ultima_revision = _ahora()   # bloquear() espera a que se desbloquee
+        self._tarea_bloqueo = self.root.after(REVISION_MS, self._vigilar_inactividad)
+
+    def _dialogos_abiertos(self) -> list[str]:
+        """Rutas Tk de las ventanas secundarias a la vista.
+
+        Se pregunta a Tcl y no a tkinter porque los avisos y los selectores de
+        archivo los crea Tk por su cuenta y tkinter no los conoce.
+        """
+        tk_ = self.root.tk
+        abiertas, pendientes = [], ["."]
+        while pendientes:
+            for hijo in tk_.splitlist(tk_.call("winfo", "children", pendientes.pop(0))):
+                hijo = str(hijo)
+                pendientes.append(hijo)
+                if (str(tk_.call("winfo", "toplevel", hijo)) == hijo
+                        and str(tk_.call("winfo", "class", hijo)) != "Menu"
+                        and tk_.getboolean(tk_.call("winfo", "viewable", hijo))):
+                    abiertas.append(hijo)
+        return abiertas
+
+    def _restaurar_dialogos(self, dialogos: list[str], con_foco: str) -> None:
+        tk_ = self.root.tk
+
+        def existe(ventana):
+            return bool(ventana) and tk_.getboolean(tk_.call("winfo", "exists", ventana))
+
+        for dialogo in filter(existe, dialogos):
+            if not tk_.getboolean(tk_.call("wm", "overrideredirect", dialogo)):
+                tk_.call("wm", "deiconify", dialogo)
+                tk_.call("raise", dialogo)
+        if existe(con_foco):
+            tk_.call("tkwait", "visibility", con_foco)
+            tk_.call("grab", "set", con_foco)
+            tk_.call("focus", "-force", con_foco)
 
     def bloquear(self, automatico: bool = False) -> None:
         if self.bloqueada or not self.boveda:
@@ -203,6 +280,13 @@ class App:
         if self.ventana:
             self.ventana.mostrar_pass = False
             self.ventana.refrescar()
+        # Un formulario abierto también enseña contraseñas. Se esconde en vez de
+        # cerrarse, para no perder lo que se estaba escribiendo.
+        dialogos = self._dialogos_abiertos()
+        agarres = self.root.tk.splitlist(self.root.tk.call("grab", "current"))
+        con_foco = str(agarres[0]) if agarres else ""
+        for dialogo in dialogos:
+            self.root.tk.call("wm", "withdraw", dialogo)
         self.root.withdraw()
 
         acceso = VentanaAcceso(self.root, self.colores, "desbloquear",
@@ -212,6 +296,7 @@ class App:
             self._marcar_actividad()
             self.root.deiconify()
             self.root.lift()
+            self._restaurar_dialogos(dialogos, con_foco)
         else:
             self.salir(forzar=True)
 
@@ -222,6 +307,9 @@ class App:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(texto)
+        if self.root.tk.call("tk", "windowingsystem") == "x11":
+            # Klipper y otros historiales no guardan lo que lleva esta marca.
+            self.root.clipboard_append("secret", type="x-kde-passwordManagerHint")
         self.root.update_idletasks()
         self._copiado = texto
 
@@ -387,6 +475,9 @@ class App:
         messagebox.showinfo(config.APP_NAME,
                             f"Se importaron {agregadas} cuentas.\n"
                             f"Líneas omitidas o repetidas: {omitidas}")
+        if self.boveda.lineas_dudosas:
+            lineas = ", ".join(map(str, self.boveda.lineas_dudosas))
+            messagebox.showwarning(config.APP_NAME, i18n.t("import_doubtful", lineas=lineas))
 
     def importar_archivo(self, formato: str) -> None:
         tipos = ([("Libros de Excel", "*.xlsx *.xlsm")] if formato == "excel"
@@ -419,13 +510,14 @@ class App:
         extension = ".xlsx" if formato == "excel" else ".csv"
         ruta = filedialog.asksaveasfilename(
             title="Guardar copia sin cifrar", defaultextension=extension,
-            initialfile=f"contraseñas_export{extension}",
+            initialfile=("keepassxc" if formato == "keepassxc" else "contraseñas_export") + extension,
             filetypes=[("Excel", "*.xlsx")] if formato == "excel" else [("CSV", "*.csv")])
         if not ruta:
             return
         try:
-            total = (self.boveda.exportar_excel(ruta) if formato == "excel"
-                     else self.boveda.exportar_csv(ruta))
+            exportar = {"excel": self.boveda.exportar_excel, "csv": self.boveda.exportar_csv,
+                        "keepassxc": self.boveda.exportar_keepassxc}[formato]
+            total = exportar(ruta)
         except Exception as exc:
             messagebox.showerror(config.APP_NAME, f"No se pudo exportar:\n{exc}")
             return
@@ -461,6 +553,7 @@ class App:
 
     # ===================================================================== salir
     def salir(self, forzar: bool = False) -> None:
+        self.cerrando = True
         self.limpiar_portapapeles()
         try:
             if self.root.state() == "normal":

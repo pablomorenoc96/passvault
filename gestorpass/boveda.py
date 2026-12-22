@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import csv
+import io
 import os
+import re
 import secrets
 import unicodedata
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +23,7 @@ __all__ = ["Boveda", "Entrada", "ErrorBoveda", "ContrasenaIncorrecta",
 MAX_HISTORIAL = 10
 CAMPOS_EXPORT = ["Sitio", "Usuario", "Contraseña", "URL", "Categoría", "Notas",
                  "Creado", "Modificado"]
+CAMPOS_KEEPASSXC = ["Group", "Title", "Username", "Password", "URL", "Notes"]
 
 
 def _ahora() -> str:
@@ -31,6 +35,34 @@ def _texto(valor) -> str:
         return ""
     texto = str(valor).strip()
     return "" if texto.lower() == "nan" else texto
+
+
+def ruta_respaldo(ruta) -> Path:
+    return Path(str(ruta) + ".bak")
+
+
+_DOMINIO = re.compile(r"(localhost|\d{1,3}(\.\d{1,3}){3}|[\w-]+(\.[\w-]+)*\.[^\W\d_]{2,})(:\d+)?([/?#]\S*)?", re.IGNORECASE)
+
+
+def _parece_url(texto: str) -> bool:
+    return bool(re.fullmatch(r"[a-z][a-z0-9+.-]*://\S+", texto, re.IGNORECASE)
+                or _DOMINIO.fullmatch(texto))
+
+
+def _dominio(url: str) -> str:
+    """``https://www.ejemplo.com:8080/ruta`` -> ``ejemplo.com``."""
+    sin_esquema = re.sub(r"^[a-z][a-z0-9+.-]*://", "", url.strip(), flags=re.IGNORECASE)
+    anfitrion = re.split(r"[/?#]", sin_esquema, maxsplit=1)[0].rsplit("@", 1)[-1]
+    anfitrion = re.sub(r":\d+$", "", anfitrion).lower()
+    return anfitrion[4:] if anfitrion.startswith("www.") else anfitrion
+
+
+def _escribir_csv(ruta, encabezado: list[str], filas: list[list[str]], codificacion: str) -> None:
+    memoria = io.StringIO(newline="")
+    escritor = csv.writer(memoria)
+    escritor.writerow(encabezado)
+    escritor.writerows(filas)
+    crypto.escribir_privado(ruta, memoria.getvalue().encode(codificacion))
 
 
 @dataclass
@@ -79,6 +111,8 @@ class Boveda:
             Entrada.desde_dict(item) for item in datos.get("entradas", [])
         ]
         self.creada = datos.get("creada", _ahora())
+        self.recuperada = False              # se abrió desde el respaldo
+        self.lineas_dudosas: list[int] = []  # de la última carga masiva
 
     # ---------------------------------------------------------------- ciclo de vida
     @classmethod
@@ -86,6 +120,9 @@ class Boveda:
         ruta = Path(ruta)
         if ruta.exists():
             raise ErrorBoveda(f"Ya existe una bóveda en {ruta}")
+        if ruta_respaldo(ruta).exists():
+            # Crear otra encima acabaría sobrescribiendo el respaldo.
+            raise ErrorBoveda(f"Hay un respaldo de otra bóveda en {ruta_respaldo(ruta)}")
         boveda = cls(ruta, contrasena)
         boveda.guardar()
         return boveda
@@ -93,24 +130,36 @@ class Boveda:
     @classmethod
     def abrir(cls, ruta: Path, contrasena: str) -> "Boveda":
         ruta = Path(ruta)
-        respaldo = Path(str(ruta) + ".bak")
-
         try:
-            contenido = ruta.read_bytes()
-            datos, kdf = crypto.descifrar(contenido, contrasena)
+            datos, kdf = crypto.descifrar(ruta.read_bytes(), contrasena)
             return cls(ruta, contrasena, datos, kdf)
-        except (crypto.BovedaCorrupta, OSError) as exc_principal:
-            # Si el archivo principal se dañó (por ej. corte de energía), intentar rescatar desde .bak
-            if respaldo.exists():
-                try:
-                    contenido_bak = respaldo.read_bytes()
-                    datos, kdf = crypto.descifrar(contenido_bak, contrasena)
-                    boveda_recuperada = cls(ruta, contrasena, datos, kdf)
-                    boveda_recuperada.guardar()  # Restaura el archivo principal automáticamente
-                    return boveda_recuperada
-                except Exception:
-                    pass  # Si el respaldo tampoco abre, reportar el fallo del principal
-            raise ErrorBoveda(f"No se pudo leer la bóveda: {exc_principal}") from exc_principal
+        except ContrasenaIncorrecta:
+            raise
+        except (BovedaCorrupta, FileNotFoundError) as exc:
+            principal = exc
+        except OSError as exc:
+            # Un fallo de lectura no prueba que el archivo esté dañado: no se toca.
+            raise ErrorBoveda(f"No se pudo leer la bóveda: {exc}") from exc
+
+        respaldo = ruta_respaldo(ruta)
+        try:
+            datos, kdf = crypto.descifrar(respaldo.read_bytes(), contrasena)
+        except ContrasenaIncorrecta:
+            raise
+        except (BovedaCorrupta, OSError):
+            raise ErrorBoveda(f"No se pudo leer la bóveda: {principal}") from principal
+
+        boveda = cls(ruta, contrasena, datos, kdf)
+        if ruta.exists():
+            # Se aparta en vez de borrarse, por si algún día se puede rescatar algo.
+            marca = datetime.now().strftime("%Y%m%d-%H%M%S")
+            try:
+                os.replace(ruta, f"{ruta}.danada-{marca}")
+            except OSError as exc:
+                raise ErrorBoveda(f"No se pudo apartar la bóveda dañada: {exc}") from exc
+        boveda.guardar()
+        boveda.recuperada = True
+        return boveda
 
     def guardar(self) -> None:
         datos = {
@@ -124,15 +173,31 @@ class Boveda:
         except OSError as exc:
             raise ErrorBoveda(f"No se pudo guardar la bóveda: {exc}") from exc
 
+    @contextmanager
+    def _cambio(self):
+        """Si no se puede guardar, la memoria vuelve a quedar igual que el disco."""
+        previas = [e.como_dict() for e in self.entradas]
+        try:
+            yield
+            self.guardar()
+        except Exception:
+            self.entradas = [Entrada.desde_dict(d) for d in previas]
+            raise
+
     def cambiar_maestra(self, nueva: str) -> None:
-        anterior = self._contrasena
+        anterior = self._contrasena, self._kdf
         self._contrasena = nueva
-        self._kdf = crypto.parametros_kdf()  # sal y parámetros nuevos
+        self._kdf = crypto.parametros_kdf()
         try:
             self.guardar()
         except Exception:
-            self._contrasena = anterior
+            self._contrasena, self._kdf = anterior
             raise
+        # Se guarda otra vez para que el respaldo tampoco abra con la anterior.
+        try:
+            self.guardar()
+        except ErrorBoveda:
+            pass  # La bóveda ya cambió; el respaldo se renovará al siguiente guardado.
 
     def verificar_maestra(self, contrasena: str) -> bool:
         if self._contrasena is None:
@@ -147,8 +212,8 @@ class Boveda:
 
     def agregar(self, entrada: Entrada) -> Entrada:
         entrada.creado = entrada.modificado = _ahora()
-        self.entradas.append(entrada)
-        self.guardar()
+        with self._cambio():
+            self.entradas.append(entrada)
         return entrada
 
     def actualizar(self, id_entrada: str, **campos) -> Entrada:
@@ -157,25 +222,25 @@ class Boveda:
             raise ErrorBoveda("La entrada ya no existe.")
 
         nueva_pass = campos.get("contrasena")
-        if nueva_pass is not None and nueva_pass != entrada.contrasena and entrada.contrasena:
-            entrada.historial.append({"contrasena": entrada.contrasena,
-                                      "fecha": entrada.modificado})
-            del entrada.historial[:-MAX_HISTORIAL]
+        with self._cambio():
+            if nueva_pass is not None and nueva_pass != entrada.contrasena and entrada.contrasena:
+                entrada.historial.append({"contrasena": entrada.contrasena,
+                                          "fecha": entrada.modificado})
+                del entrada.historial[:-MAX_HISTORIAL]
 
-        for clave, valor in campos.items():
-            if hasattr(entrada, clave) and clave not in ("id", "creado", "historial"):
-                setattr(entrada, clave, valor)
-        entrada.modificado = _ahora()
-        self.guardar()
+            for clave, valor in campos.items():
+                if hasattr(entrada, clave) and clave not in ("id", "creado", "historial"):
+                    setattr(entrada, clave, valor)
+            entrada.modificado = _ahora()
         return entrada
 
     def eliminar(self, ids: list[str]) -> int:
         objetivo = set(ids)
-        antes = len(self.entradas)
-        self.entradas = [e for e in self.entradas if e.id not in objetivo]
-        borradas = antes - len(self.entradas)
+        quedan = [e for e in self.entradas if e.id not in objetivo]
+        borradas = len(self.entradas) - len(quedan)
         if borradas:
-            self.guardar()
+            with self._cambio():
+                self.entradas = quedan
         return borradas
 
     def duplicar(self, id_entrada: str) -> Entrada | None:
@@ -216,7 +281,8 @@ class Boveda:
         """Agrega varias entradas de una sola vez. Devuelve (agregadas, omitidas)."""
         existentes = {(e.sitio.lower(), e.usuario.lower(), e.contrasena)
                       for e in self.entradas}
-        agregadas = omitidas = 0
+        nuevas: list[Entrada] = []
+        omitidas = 0
 
         for fila in filas:
             entrada = Entrada(
@@ -227,6 +293,8 @@ class Boveda:
                 categoria=_texto(fila.get("categoria")),
                 notas=str(fila.get("notas") or ""),
             )
+            if not entrada.sitio:   # Firefox y Zen exportan sin nombre
+                entrada.sitio = _dominio(entrada.url)
             if not entrada.sitio and not entrada.usuario:
                 omitidas += 1
                 continue
@@ -235,24 +303,40 @@ class Boveda:
                 omitidas += 1
                 continue
             existentes.add(clave)
-            self.entradas.append(entrada)
-            agregadas += 1
+            nuevas.append(entrada)
 
-        if agregadas:
-            self.guardar()
-        return agregadas, omitidas
+        if nuevas:
+            with self._cambio():
+                self.entradas.extend(nuevas)
+        return len(nuevas), omitidas
 
     def importar_texto(self, texto: str, separador: str = ",",
                        omitir_duplicados: bool = True) -> tuple[int, int]:
-        """Importa líneas con formato ``Sitio<sep>Usuario<sep>Contraseña[<sep>URL...]``."""
+        """Importa líneas con formato ``Sitio<sep>Usuario<sep>Contraseña[<sep>URL...]``.
+
+        Una contraseña que contenga el separador va entre comillas. Si una línea
+        trae campos de más, no se adivina dónde se cortó: se omite y su número
+        queda en ``lineas_dudosas``.
+        """
         filas = []
+        self.lineas_dudosas = []
         errores = 0
-        for linea in texto.splitlines():
+        for numero, linea in enumerate(texto.splitlines(), 1):
             linea = linea.strip()
             if not linea:
                 continue
-            partes = [p.strip() for p in linea.split(separador)]
+            try:
+                partes = [p.strip() for p in next(csv.reader(
+                    [linea], delimiter=separador, skipinitialspace=True, strict=True))]
+            except csv.Error:   # comillas sin cerrar
+                self.lineas_dudosas.append(numero)
+                errores += 1
+                continue
             if len(partes) < 2:
+                errores += 1
+                continue
+            if len(partes) > 5 or (len(partes) > 3 and partes[3] and not _parece_url(partes[3])):
+                self.lineas_dudosas.append(numero)
                 errores += 1
                 continue
             partes += [""] * (5 - len(partes))
@@ -338,22 +422,32 @@ class Boveda:
             hoja.column_dimensions[columna].width = ancho
         hoja.freeze_panes = "A2"
 
-        libro.save(ruta)
+        memoria = io.BytesIO()
+        libro.save(memoria)
+        crypto.escribir_privado(ruta, memoria.getvalue())
         return len(self.entradas)
 
     def exportar_csv(self, ruta) -> int:
-        with open(ruta, "w", encoding="utf-8-sig", newline="") as fh:
-            escritor = csv.writer(fh)
-            escritor.writerow(CAMPOS_EXPORT)
-            for e in sorted(self.entradas, key=lambda x: x.sitio.lower()):
-                escritor.writerow([_sanitizar_formula(e.sitio),
-                                   _sanitizar_formula(e.usuario),
-                                   _sanitizar_formula(e.contrasena),
-                                   _sanitizar_formula(e.url),
-                                   _sanitizar_formula(e.categoria),
-                                   _sanitizar_formula(e.notas),
-                                   e.creado, e.modificado])
-        return len(self.entradas)
+        filas = [[_sanitizar_formula(e.sitio), _sanitizar_formula(e.usuario),
+                  _sanitizar_formula(e.contrasena), _sanitizar_formula(e.url),
+                  _sanitizar_formula(e.categoria), _sanitizar_formula(e.notas),
+                  e.creado, e.modificado] for e in self._por_sitio()]
+        _escribir_csv(ruta, CAMPOS_EXPORT, filas, "utf-8-sig")
+        return len(filas)
+
+    def exportar_keepassxc(self, ruta) -> int:
+        """CSV con las columnas de KeePassXC.
+
+        Aquí no se neutralizan fórmulas: el archivo lo lee KeePassXC y no una
+        hoja de cálculo, y el apóstrofo quedaría dentro de la contraseña.
+        """
+        filas = [[e.categoria, e.sitio, e.usuario, e.contrasena, e.url, e.notas]
+                 for e in self._por_sitio()]
+        _escribir_csv(ruta, CAMPOS_KEEPASSXC, filas, "utf-8")
+        return len(filas)
+
+    def _por_sitio(self) -> list[Entrada]:
+        return sorted(self.entradas, key=lambda x: x.sitio.lower())
 
 
 # ------------------------------------------------------------------- utilidades
@@ -415,7 +509,14 @@ def _fila_a_dict(fila, indices: dict[str, int]) -> dict:
     for campo, posicion in indices.items():
         try:
             val = fila[posicion]
-            resultado[campo] = _desanitizar_formula(_texto(val))
+            if campo == "contrasena":
+                # Los espacios de una contraseña son parte de ella.
+                if isinstance(val, float) and val.is_integer():
+                    val = int(val)   # Excel guarda 1234 como 1234.0
+                texto = "" if val is None else str(val)
+            else:
+                texto = _texto(val)
+            resultado[campo] = _desanitizar_formula(texto)
         except (IndexError, TypeError):
             resultado[campo] = ""
     return resultado

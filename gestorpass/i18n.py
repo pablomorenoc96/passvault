@@ -1,7 +1,7 @@
 """Sistema de internacionalización (i18n): soporte para español e inglés."""
 from __future__ import annotations
 
-import locale
+import os
 import sys
 
 _IDIOMA_ACTUAL = "es"
@@ -10,6 +10,13 @@ TEXTS: dict[str, dict[str, str]] = {
     "es": {
         # App & General
         "app_title": "PassVault",
+        "vault_recovered": "La bóveda principal faltaba o estaba dañada y se abrió desde el respaldo.\n\n"
+                           "Revisa tus cuentas: puede faltar el último cambio que hiciste.",
+        "unexpected_error": "No se pudo completar la acción:\n\n{error}",
+        "import_doubtful": "Líneas con campos de más, sin importar: {lineas}\n"
+                           "Si una contraseña contiene el separador, ponla entre comillas "
+                           "o elige otro separador.",
+        "export_keepassxc": "Exportar para KeePassXC...",
         "save": "Guardar",
         "cancel": "Cancelar",
         "close": "Cerrar",
@@ -176,6 +183,13 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         # App & General
         "app_title": "PassVault",
+        "vault_recovered": "The main vault was missing or damaged, so it was opened from the backup.\n\n"
+                           "Check your accounts: your most recent change may be missing.",
+        "unexpected_error": "The action could not be completed:\n\n{error}",
+        "import_doubtful": "Lines with extra fields, not imported: {lineas}\n"
+                           "If a password contains the separator, put it in quotes "
+                           "or choose another separator.",
+        "export_keepassxc": "Export for KeePassXC...",
         "save": "Save",
         "cancel": "Cancel",
         "close": "Close",
@@ -351,8 +365,10 @@ def detectar_idioma_sistema() -> str:
             if lang_id == 0x0A:  # Español (es-ES, es-MX, etc.)
                 return "es"
             return "en"
-        loc = locale.getdefaultlocale()[0]
-        if loc and loc.lower().startswith("es"):
+        # Mismo orden de prioridad que usa gettext.
+        loc = next((os.environ[v] for v in ("LC_ALL", "LC_MESSAGES", "LANG")
+                    if os.environ.get(v)), "")
+        if loc.lower().startswith("es"):
             return "es"
     except Exception:
         pass

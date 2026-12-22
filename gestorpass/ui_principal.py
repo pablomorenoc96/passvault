@@ -5,7 +5,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
-from . import fortaleza, i18n
+from . import fortaleza, i18n, tema
 from .escala import px
 from .widgets import Tooltip
 
@@ -54,7 +54,7 @@ class VentanaPrincipal(ttk.Frame):
         barra.pack(fill="x", padx=px(12), pady=px(12))
 
         ttk.Label(barra, text="\U0001F510", style="Panel.TLabel",
-                  font=("Segoe UI Emoji", 16)).pack(side="left")
+                  font=(tema.EMOJI, 16)).pack(side="left")
         ttk.Label(barra, text=i18n.t("app_title"), style="PanelTitulo.TLabel").pack(
             side="left", padx=(8, 24))
 
@@ -89,7 +89,7 @@ class VentanaPrincipal(ttk.Frame):
 
     # ------------------------------------------------------------------- lateral
     def _lateral(self, padre) -> None:
-        self.lateral = ttk.Frame(padre, style="Panel.TFrame", width=px(178),
+        self.lateral = ttk.Frame(padre, style="Panel.TFrame", width=px(232),
                                  padding=(px(10), px(12)))
         self.lateral.pack(side="left", fill="y")
         self.lateral.pack_propagate(False)
@@ -226,7 +226,7 @@ class VentanaPrincipal(ttk.Frame):
 
         if entrada is None:
             ttk.Label(self.panel, text="\U0001F5C2", style="Panel.TLabel",
-                      font=("Segoe UI Emoji", 28), foreground=c["borde"]).pack(pady=(60, 10))
+                      font=(tema.EMOJI, 28), foreground=c["borde"]).pack(pady=(60, 10))
             texto_vacio = "Select an account\nto see details" if i18n.get_idioma() == "en" else "Selecciona una cuenta\npara ver sus datos"
             ttk.Label(self.panel, text=texto_vacio,
                       style="PanelTenue.TLabel", justify="center").pack()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from . import fortaleza, i18n
+from . import fortaleza, i18n, tema
 from .escala import px
 from .widgets import BarraFortaleza, DialogoBase
 
@@ -52,7 +52,7 @@ class DialogoImportarTexto(DialogoBase):
         marco = tk.Frame(raiz, bg=c["borde"])
         marco.pack(fill="both", expand=True)
         self.txt = tk.Text(marco, wrap="none", bd=0, bg=c["campo"], fg=c["texto"],
-                           insertbackground=c["texto"], font=("Consolas", 10),
+                           insertbackground=c["texto"], font=(tema.MONO, 10),
                            padx=10, pady=8, highlightthickness=0)
         self.txt.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         barra = ttk.Scrollbar(marco, orient="vertical", command=self.txt.yview)
@@ -125,7 +125,7 @@ class DialogoAuditoria(DialogoBase):
         caja = ttk.Frame(self.tarjetas, style="Panel.TFrame", padding=(14, 10))
         caja.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ttk.Label(caja, text=valor, style="Panel.TLabel",
-                  font=("Segoe UI", 18, "bold"), foreground=color).pack(anchor="w")
+                  font=(tema.FUENTE, 18, "bold"), foreground=color).pack(anchor="w")
         ttk.Label(caja, text=texto, style="PanelTenue.TLabel").pack(anchor="w")
 
     def _analizar(self) -> None:
@@ -223,7 +223,7 @@ class DialogoCambiarMaestra(DialogoBase):
                                         ("Nueva contraseña", self.var_nueva, "nueva"),
                                         ("Repite la nueva", self.var_confirmar, "confirmar")):
             ttk.Label(raiz, text=texto, style="Tenue.TLabel").pack(anchor="w", pady=(8, 4))
-            entry = ttk.Entry(raiz, textvariable=variable, show="•", font=("Consolas", 11))
+            entry = ttk.Entry(raiz, textvariable=variable, show="•", font=(tema.MONO, 11))
             entry.pack(fill="x", ipady=2)
             if nombre == "nueva":
                 self.barra = BarraFortaleza(raiz, c, ancho=400, fondo=c["fondo"])
@@ -313,7 +313,7 @@ class DialogoAjustes(DialogoBase):
         fila2.pack(anchor="w", pady=(6, 14))
         ttk.Spinbox(fila2, from_=0, to=120, width=6,
                     textvariable=self.var_bloqueo).pack(side="left")
-        ttk.Label(fila2, text=i18n.t("settings_autolock_min", m="min") + " (0 = off)",
+        ttk.Label(fila2, text=i18n.t("settings_autolock_min", m="").strip() + " (0 = off)",
                   style="PanelTenue.TLabel").pack(side="left", padx=8)
 
         # Portapapeles
@@ -322,10 +322,10 @@ class DialogoAjustes(DialogoBase):
         fila3.pack(anchor="w", pady=(6, 0))
         ttk.Spinbox(fila3, from_=0, to=300, width=6,
                     textvariable=self.var_portapapeles).pack(side="left")
-        ttk.Label(fila3, text=i18n.t("settings_clipboard_sec", s="sec") + " (0 = off)",
+        ttk.Label(fila3, text=i18n.t("settings_clipboard_sec", s="").strip() + " (0 = off)",
                   style="PanelTenue.TLabel").pack(side="left", padx=8)
 
-        ttk.Label(raiz, text="VAULT FILE", style="Seccion.TLabel").pack(
+        ttk.Label(raiz, text="ARCHIVO DE LA BÓVEDA" if i18n.get_idioma() == "es" else "VAULT FILE", style="Seccion.TLabel").pack(
             anchor="w", pady=(16, 4))
         ttk.Label(raiz, text=self.ruta_vault, style="Tenue.TLabel",
                   wraplength=px(440), justify="left").pack(anchor="w")

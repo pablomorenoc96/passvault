@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "PassVault"
-APP_VERSION = "2.0"
+APP_VERSION = "2.1.0"
 VAULT_FILENAME = "vault.dat"
 PREFS_FILENAME = "preferencias.json"
 
@@ -57,20 +57,29 @@ def directorio_datos() -> Path:
     """Carpeta de datos.
 
     Modo portable: si ya existe un ``vault.dat`` junto al programa (por ejemplo
-    en una USB), se usa esa carpeta. Si no, se usa %APPDATA%\\GestorPasswords,
-    que sobrevive a recompilaciones y no se pierde al borrar ``dist``.
+    en una USB), se usa esa carpeta. Si no, se usa %APPDATA%\\GestorPasswords
+    en Windows y ~/.local/share/GestorPasswords en Linux, que sobreviven a
+    recompilaciones y no se pierden al borrar ``dist``.
     """
     local = directorio_app()
     if (local / VAULT_FILENAME).exists():
         return local
 
-    base = os.environ.get("APPDATA") or os.environ.get("XDG_DATA_HOME")
-    if base:
-        destino = Path(base) / "GestorPasswords"
-    else:
-        destino = Path.home() / ".gestor_passwords"
-    destino.mkdir(parents=True, exist_ok=True)
+    base = os.environ.get("APPDATA") if sys.platform == "win32" else None
+    base = base or os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    destino = Path(base) / "GestorPasswords"
+
+    # Hasta la 2.0, sin XDG_DATA_HOME, los datos caían aquí.
+    antigua = Path.home() / ".gestor_passwords"
+    if not _hay_boveda(destino) and _hay_boveda(antigua):
+        return antigua
+
+    destino.mkdir(mode=0o700, parents=True, exist_ok=True)
     return destino
+
+
+def _hay_boveda(carpeta: Path) -> bool:
+    return (carpeta / VAULT_FILENAME).exists() or (carpeta / (VAULT_FILENAME + ".bak")).exists()
 
 
 def ruta_vault() -> Path:

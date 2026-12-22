@@ -4,7 +4,8 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from .escala import ALTO_MARCO, area_trabajo, px
+from . import tema
+from .escala import ALTO_MARCO, area_trabajo, factor, px
 
 
 def centrar(ventana, ancho: int | None = None, alto: int | None = None,
@@ -84,7 +85,7 @@ class CampoContrasena(ttk.Frame):
         self._visible = False
 
         self.entry = ttk.Entry(self, textvariable=variable, show="•", width=ancho,
-                               font=("Consolas", 10))
+                               font=(tema.MONO, 10))
         self.entry.pack(side="left", fill="x", expand=True)
 
         self.btn_ojo = ttk.Button(self, text="\U0001F441", width=3, style="Icono.TButton",
@@ -144,7 +145,7 @@ class Tooltip:
         self._ventana.wm_overrideredirect(True)
         etiqueta = tk.Label(self._ventana, text=self.texto, background="#2b2f3a",
                             foreground="#e7e9ee", relief="solid", borderwidth=1,
-                            font=("Segoe UI", 8), padx=8, pady=4)
+                            font=(tema.FUENTE, 8), padx=8, pady=4)
         etiqueta.pack()
         self._ventana.update_idletasks()
         ancho = self._ventana.winfo_width()
@@ -163,6 +164,9 @@ class DialogoBase(tk.Toplevel):
     def __init__(self, padre, colores: dict, titulo: str, ancho: int = 480,
                  alto: int = 360, redimensionable: bool = False):
         super().__init__(padre)
+        # Oculta hasta tener contenido. Si se muestra vacía, KWin le fija un
+        # tamaño de 1 píxel y el formulario no se ve.
+        self.withdraw()
         self.colores = colores
         self.resultado = None
         self.title(titulo)
@@ -179,11 +183,18 @@ class DialogoBase(tk.Toplevel):
 
         self.bind("<Escape>", lambda _e: self.cancelar())
         self.protocol("WM_DELETE_WINDOW", self.cancelar)
-        centrar(self, ancho, alto, padre)
+        self._medidas = ancho, alto, padre
+        centrar(self, *self._medidas)
 
     def hacer_modal(self) -> None:
+        if not self.resizable()[1]:
+            # Con otra fuente el contenido puede medir más de lo previsto.
+            ancho, alto, padre = self._medidas
+            self.update_idletasks()
+            centrar(self, ancho, max(alto, self.winfo_reqheight() / factor()), padre)
         self.deiconify()
         self.lift()
+        self.wait_visibility()   # en X11 no se puede tomar una ventana sin mostrar
         self.grab_set()
         self.focus_force()
         self.wait_window(self)

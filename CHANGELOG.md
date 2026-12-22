@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.0] - 2026-12-21
+
+### Security
+- **Clipboard history:** On Linux, copied values carry the `x-kde-passwordManagerHint` mark, so Klipper and other managers that honor it do not store them. Before, every copied password stayed in the history on disk.
+- **File permissions:** The vault, its backup and exported files are created as `0600`. Saving used to reset them to the system default, often readable by other users.
+- **Auto-lock after suspend:** The inactivity clock now counts the time the computer was asleep, and resuming locks the vault.
+- **Open forms on lock:** Dialogs are hidden while the vault is locked and come back after unlocking.
+- **Master password change:** The backup is also re-encrypted, so it no longer opens with the old password.
+
+### Fixed
+- **Backup recovery:** A vault with damaged encrypted data was reported as a wrong password and the backup was never tried. Vault files now include a SHA-256 checksum that tells both cases apart. Version 2.0 files still open and gain the checksum on the next save.
+- **Backup overwritten:** Recovering from the backup no longer replaces the good copy with the damaged file, which is set aside as `vault.dat.danada-<date>`. If only the backup exists, it is opened instead of offering a new vault.
+- **Failed saves:** If the disk write fails, the accounts in memory go back to what is on disk and the error is shown.
+- **Pasted text import:** Passwords containing the separator were cut without warning. They can now be quoted, and ambiguous lines are skipped and listed.
+- **Invisible dialogs on KDE:** New account, edit, settings and the other dialogs opened one pixel wide under KWin. They also grow to fit the installed font.
+- **CSV import:** Firefox and Zen files get the site name from the URL, and spaces at the ends of a password are kept.
+
+### Added
+- **Linux support:** Data in `~/.local/share/GestorPasswords` (or `$XDG_DATA_HOME`), window icon, available fonts, language from `LANG`, `iniciar_gestor.sh`, `passvault.desktop` and a Linux binary in each release.
+- **Export for KeePassXC:** CSV with its column names and unmodified passwords.
+
+### Changed
+- New flat padlock icon, also as SVG.
+
+---
+
 ## [2.0.0] - 2026-09-02
 
 ### Added

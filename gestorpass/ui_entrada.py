@@ -4,7 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from . import fortaleza, i18n
+from . import fortaleza, i18n, tema
 from .boveda import Entrada
 from .escala import px
 from .ui_generador import DialogoGenerador
@@ -89,7 +89,7 @@ class DialogoEntrada(DialogoBase):
         marco_notas.pack(fill="both", expand=True)
         self.txt_notas = tk.Text(marco_notas, height=4, wrap="word", bd=0,
                                  bg=c["campo"], fg=c["texto"], insertbackground=c["texto"],
-                                 font=("Segoe UI", 10), padx=8, pady=6,
+                                 font=(tema.FUENTE, 10), padx=8, pady=6,
                                  highlightthickness=0)
         self.txt_notas.pack(fill="both", expand=True, padx=1, pady=1)
         if self.entrada and self.entrada.notas:

@@ -8,6 +8,7 @@ de GCM no válida y se levanta ``ContrasenaIncorrecta``.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -100,6 +101,10 @@ def _derivar_llave(contrasena: str, sal: bytes, kdf: dict) -> bytes:
     raise BovedaCorrupta(f"KDF desconocido: {algoritmo!r}")
 
 
+def _suma(aad: bytes, cifrado: bytes) -> str:
+    return hashlib.sha256(aad + cifrado).hexdigest()
+
+
 def parametros_kdf() -> dict:
     """Parámetros del KDF que se usaran para una bóveda nueva."""
     if HAY_ARGON2:
@@ -135,6 +140,9 @@ def cifrar(datos: dict, contrasena: str, kdf: dict | None = None) -> bytes:
 
     archivo = dict(cabecera)
     archivo["datos"] = _b64e(cifrado)
+    # No aporta seguridad (eso lo hace GCM): solo distingue un archivo dañado de
+    # una contraseña incorrecta, que para GCM son el mismo error.
+    archivo["suma"] = _suma(aad, cifrado)
     return json.dumps(archivo, indent=1).encode("utf-8")
 
 
@@ -147,11 +155,15 @@ def descifrar(contenido: bytes, contrasena: str) -> tuple[dict, dict]:
         nonce = _b64d(archivo["nonce"])
         cifrado = _b64d(archivo["datos"])
         cabecera = {k: archivo[k] for k in ("formato", "cifrado", "kdf", "sal", "nonce")}
-    except (ValueError, KeyError, TypeError) as exc:
+        suma = archivo.get("suma")   # las bóvedas de la 2.0 no la llevan
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise BovedaCorrupta(f"El archivo de bóveda no es válido: {exc}") from exc
 
-    llave = _derivar_llave(contrasena, sal, kdf)
     aad = json.dumps(cabecera, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if suma is not None and suma != _suma(aad, cifrado):
+        raise BovedaCorrupta("El archivo de bóveda está dañado: la suma no coincide.")
+
+    llave = _derivar_llave(contrasena, sal, kdf)
     try:
         payload = AESGCM(llave).decrypt(nonce, cifrado, aad)
     except InvalidTag as exc:
@@ -163,22 +175,55 @@ def descifrar(contenido: bytes, contrasena: str) -> tuple[dict, dict]:
         raise BovedaCorrupta(f"Contenido descifrado ilegible: {exc}") from exc
 
 
-def escribir_atomico(ruta, contenido: bytes) -> None:
-    """Escribe reemplazando de forma atómica, conservando un respaldo .bak."""
-    ruta = str(ruta)
-    temporal = ruta + ".tmp"
-    with open(temporal, "wb") as fh:
-        fh.write(contenido)
-        fh.flush()
-        os.fsync(fh.fileno())
-
-    if os.path.exists(ruta):
-        respaldo = ruta + ".bak"
+def escribir_privado(destino, contenido: bytes) -> None:
+    """Escribe de forma atómica un archivo que solo puede leer su dueño."""
+    destino = str(destino)
+    temporal = destino + ".tmp"
+    banderas = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    if os.path.exists(temporal):
+        os.remove(temporal)   # uno viejo conservaría sus permisos
+    fd = os.open(temporal, banderas, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(contenido)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temporal, destino)
+    except OSError:
         try:
-            if os.path.exists(respaldo):
-                os.remove(respaldo)
-            os.replace(ruta, respaldo)
+            os.remove(temporal)
+        except OSError:
+            pass
+        raise
+    _sincronizar_carpeta(os.path.dirname(os.path.abspath(destino)))
+
+
+def _sincronizar_carpeta(carpeta: str) -> None:
+    """Asegura en disco el cambio de nombre. Windows no lo permite ni lo necesita."""
+    if os.name != "posix":
+        return
+    try:
+        fd = os.open(carpeta, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def escribir_atomico(ruta, contenido: bytes) -> None:
+    """Reemplaza la bóveda de forma atómica, conservando la anterior en ``.bak``.
+
+    El respaldo se copia en vez de renombrarse: así ``ruta`` existe en todo
+    momento, aunque el equipo se apague a la mitad.
+    """
+    ruta = str(ruta)
+    if os.path.exists(ruta):
+        try:
+            with open(ruta, "rb") as fh:
+                anterior = fh.read()
+            escribir_privado(ruta + ".bak", anterior)
         except OSError:
             pass  # Si el respaldo falla, igual seguimos con el reemplazo.
-
-    os.replace(temporal, ruta)
+    escribir_privado(ruta, contenido)

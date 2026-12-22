@@ -4,7 +4,8 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from . import fortaleza, generador, i18n
+from . import fortaleza, generador, i18n, tema
+from .escala import px
 from .widgets import BarraFortaleza, DialogoBase, Tooltip
 
 
@@ -56,7 +57,7 @@ class DialogoGenerador(DialogoBase):
         fila = ttk.Frame(caja, style="Panel.TFrame")
         fila.pack(fill="x")
 
-        self.entry = tk.Entry(fila, textvariable=self.var_pass, font=("Consolas", 14, "bold"),
+        self.entry = tk.Entry(fila, textvariable=self.var_pass, font=(tema.MONO, 14, "bold"),
                               bg=c["panel"], fg=c["texto"], relief="flat",
                               insertbackground=c["texto"], readonlybackground=c["panel"],
                               state="readonly", justify="center")
@@ -77,9 +78,10 @@ class DialogoGenerador(DialogoBase):
         self.barra.pack(fill="x", pady=(14, 6))
 
         self.lbl_nivel = ttk.Label(caja, text="", style="Panel.TLabel",
-                                   font=("Segoe UI", 10, "bold"))
+                                   font=(tema.FUENTE, 10, "bold"))
         self.lbl_nivel.pack(anchor="w")
-        self.lbl_tiempo = ttk.Label(caja, text="", style="PanelTenue.TLabel")
+        self.lbl_tiempo = ttk.Label(caja, text="", style="PanelTenue.TLabel",
+                                    wraplength=px(440), justify="left")
         self.lbl_tiempo.pack(anchor="w", pady=(2, 0))
 
         # --- selector de modo -----------------------------------------------
@@ -101,7 +103,7 @@ class DialogoGenerador(DialogoBase):
         ttk.Label(cabecera, text="LONGITUD" if i18n.get_idioma() == "es" else "LENGTH",
                   style="Seccion.TLabel").pack(side="left")
         self.lbl_longitud = ttk.Label(cabecera, text="20", style="Panel.TLabel",
-                                      font=("Consolas", 12, "bold"))
+                                      font=(tema.MONO, 12, "bold"))
         self.lbl_longitud.pack(side="right")
 
         self.escala = ttk.Scale(self.frame_aleatorio, from_=generador.LONGITUD_MINIMA,
@@ -139,7 +141,7 @@ class DialogoGenerador(DialogoBase):
                   style="Seccion.TLabel").pack(anchor="w")
 
         ent_palabra = tk.Entry(self.frame_palabra, textvariable=self.var_palabra,
-                               font=("Segoe UI", 11), bg=c["panel"], fg=c["texto"],
+                               font=(tema.FUENTE, 11), bg=c["panel"], fg=c["texto"],
                                insertbackground=c["texto"], relief="solid", bd=1)
         ent_palabra.pack(fill="x", pady=(6, 10), ipady=3)
         ent_palabra.bind("<KeyRelease>", lambda _e: self.regenerar())
@@ -181,10 +183,10 @@ class DialogoGenerador(DialogoBase):
         modo = self.var_modo.get()
         if modo == "palabra":
             self.frame_aleatorio.pack_forget()
-            self.frame_palabra.pack(fill="x", pady=(6, 0))
+            self.frame_palabra.pack(fill="x", pady=(6, 0), before=self.lbl_error)
         else:
             self.frame_palabra.pack_forget()
-            self.frame_aleatorio.pack(fill="x", pady=(6, 0))
+            self.frame_aleatorio.pack(fill="x", pady=(6, 0), before=self.lbl_error)
         self.regenerar()
 
     def _cambio_longitud(self, valor) -> None:
