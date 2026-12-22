@@ -25,6 +25,7 @@ Construí PassVault como un proyecto personal porque quería una forma sencilla 
 - **Derivación de clave:** Argon2id a través de `argon2-cffi` configurado con 256 MiB de memoria, 4 iteraciones y 4 hilos en paralelo. Si la librería de CFFI no está disponible, utiliza `hashlib.scrypt` de la librería estándar como respaldo.
 - **Escritura atómica:** Los cambios se escriben primero en un archivo temporal, el archivo previo se renombra a `.bak`, y finalmente se reemplaza atómicamente para evitar que un corte de luz o fallo corrompa la base de datos.
 - **Generador de contraseñas:** Utiliza el módulo `secrets` de Python (CSPRNG del sistema operativo). Calcula la entropía de Shannon en bits y estima tiempos de descifrado por fuerza bruta.
+- **Ordenar por categorías:** propone una categoría para cada cuenta según su dirección y nombre, y permite cambiar muchas a la vez.
 - **Herramienta de auditoría:** Analiza la bóveda local en busca de contraseñas reutilizadas en varios sitios, credenciales débiles (<60 bits de entropía) y entradas vacías.
 - **Localización:** Interfaz bilingüe nativa (Español e Inglés) con autodetección del idioma del sistema y selector manual en Ajustes.
 
@@ -78,6 +79,7 @@ install -Dm644 passvault.svg ~/.local/share/icons/hicolor/scalable/apps/passvaul
 |:---|:---|:---|
 | Bóveda principal | `%APPDATA%\GestorPasswords\vault.dat` | Base de datos cifrada con AES-256-GCM |
 | Respaldo | `%APPDATA%\GestorPasswords\vault.dat.bak` | Versión anterior rotada en cada guardado |
+| Copias con fecha | `%APPDATA%\GestorPasswords\copias\` | La bóveda como estaba antes del primer cambio de cada día (últimas 60) |
 | Preferencias | `%APPDATA%\GestorPasswords\preferencias.json` | Ajustes de tema e idioma |
 
 En Linux, los tres están en `~/.local/share/GestorPasswords/` (o en `$XDG_DATA_HOME/GestorPasswords/`).

@@ -55,10 +55,10 @@ def test_datos_danados_se_recuperan_del_respaldo(boveda):
 
 
 def test_clave_incorrecta_no_toca_los_archivos(boveda):
-    antes = {p.name: p.read_bytes() for p in boveda.ruta.parent.iterdir()}
+    antes = {p.name: p.read_bytes() for p in boveda.ruta.parent.iterdir() if p.is_file()}
     with pytest.raises(ContrasenaIncorrecta):
         Boveda.abrir(boveda.ruta, "otra")
-    assert antes == {p.name: p.read_bytes() for p in boveda.ruta.parent.iterdir()}
+    assert antes == {p.name: p.read_bytes() for p in boveda.ruta.parent.iterdir() if p.is_file()}
 
 
 def test_si_falta_la_boveda_se_usa_el_respaldo(boveda):

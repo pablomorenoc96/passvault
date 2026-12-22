@@ -56,6 +56,10 @@ class BovedaCorrupta(ErrorBoveda):
     """El archivo existe pero no tiene un formato válido."""
 
 
+class FormatoMasNuevo(ErrorBoveda):
+    """La escribió una versión posterior. No está dañada y no se toca."""
+
+
 def _b64e(datos: bytes) -> str:
     return base64.b64encode(datos).decode("ascii")
 
@@ -158,6 +162,11 @@ def descifrar(contenido: bytes, contrasena: str) -> tuple[dict, dict]:
         suma = archivo.get("suma")   # las bóvedas de la 2.0 no la llevan
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise BovedaCorrupta(f"El archivo de bóveda no es válido: {exc}") from exc
+
+    formato = cabecera["formato"]
+    if isinstance(formato, int) and formato > FORMATO_VERSION:
+        raise FormatoMasNuevo("Esta bóveda la guardó una versión más nueva de PassVault. "
+                              "Actualiza el programa para abrirla.")
 
     aad = json.dumps(cabecera, sort_keys=True, separators=(",", ":")).encode("utf-8")
     if suma is not None and suma != _suma(aad, cifrado):

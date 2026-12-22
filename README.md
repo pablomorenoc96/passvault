@@ -25,6 +25,7 @@ I built PassVault as a personal project because I wanted a simple, reliable way 
 - **Key Derivation:** Argon2id via `argon2-cffi` configured with 256 MiB memory cost, 4 iterations, and 4 parallel lanes. If the CFFI library is unavailable, it falls back to Python's standard `hashlib.scrypt`.
 - **Atomic Writes:** Saves are written to a temporary file first, the existing file is rotated to `.bak`, and the file is atomically replaced to prevent corruption if power is cut mid-write.
 - **Password Generator:** Uses Python's `secrets` module (operating system CSPRNG). Calculates Shannon entropy in bits and estimates brute-force crack times based on effective character sets.
+- **Sort into categories:** Suggests a category for each account from its address and name, and lets you change many at once.
 - **Audit Tool:** Scans the local vault for reused passwords across accounts, weak credentials (<60 bits of entropy), and empty entries.
 - **Localization:** Native English and Spanish interface with automatic Windows system locale detection and manual toggle in Settings.
 
@@ -78,6 +79,7 @@ install -Dm644 passvault.svg ~/.local/share/icons/hicolor/scalable/apps/passvaul
 |:---|:---|:---|
 | Primary Vault | `%APPDATA%\GestorPasswords\vault.dat` | AES-256-GCM encrypted database |
 | Backup | `%APPDATA%\GestorPasswords\vault.dat.bak` | Previous version rotated on save |
+| Dated copies | `%APPDATA%\GestorPasswords\copias\` | The vault as it was before each day's first change (last 60) |
 | Preferences | `%APPDATA%\GestorPasswords\preferencias.json` | Theme and UI settings |
 
 On Linux, all three are in `~/.local/share/GestorPasswords/` (or `$XDG_DATA_HOME/GestorPasswords/`).

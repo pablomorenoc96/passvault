@@ -14,6 +14,7 @@ from .ui_dialogos import (DialogoAjustes, DialogoAuditoria, DialogoCambiarMaestr
                           DialogoImportarTexto)
 from .ui_entrada import DialogoEntrada
 from .ui_generador import DialogoGenerador
+from .ui_organizar import DialogoOrganizar
 from .ui_principal import VentanaPrincipal
 
 
@@ -210,6 +211,7 @@ class App:
         herramientas.add_command(label="Generador de contraseñas\tCtrl+G",
                                  command=self.abrir_generador)
         herramientas.add_command(label="Análisis de seguridad", command=self.abrir_auditoria)
+        herramientas.add_command(label=i18n.t("org_menu"), command=self.organizar)
         herramientas.add_separator()
         herramientas.add_command(label="Cambiar contraseña maestra...",
                                  command=self.cambiar_maestra)
@@ -407,6 +409,20 @@ class App:
         dialogo.hacer_modal()
         self.ventana.refrescar()
 
+    def organizar(self) -> None:
+        dialogo = DialogoOrganizar(self.root, self.colores, self.boveda)
+        dialogo.hacer_modal()
+        if not dialogo.resultado:
+            return
+        try:
+            cambiadas = self.boveda.asignar_categorias(dialogo.resultado)
+        except ErrorBoveda as exc:
+            messagebox.showerror(config.APP_NAME, str(exc))
+            return
+        self.ventana.filtro_categoria = None
+        self.ventana.refrescar()
+        self.aviso(i18n.t("org_done", n=cambiadas))
+
     def cambiar_maestra(self) -> None:
         dialogo = DialogoCambiarMaestra(self.root, self.colores,
                                         self.boveda.verificar_maestra)
@@ -419,7 +435,9 @@ class App:
                 return
             messagebox.showinfo(config.APP_NAME,
                                 "Contraseña maestra actualizada.\n"
-                                "La bóveda se volvio a cifrar con la nueva llave.")
+                                "La bóveda se volvio a cifrar con la nueva llave.\n\n"
+                                + i18n.t("master_old_copies",
+                                         carpeta=self.boveda.carpeta_copias()))
 
     def abrir_ajustes(self) -> None:
         dialogo = DialogoAjustes(self.root, self.colores, self.prefs,

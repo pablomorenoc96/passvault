@@ -21,6 +21,8 @@ __all__ = ["Boveda", "Entrada", "ErrorBoveda", "ContrasenaIncorrecta",
            "BovedaCorrupta", "buscar_excel_para_migrar"]
 
 MAX_HISTORIAL = 10
+CARPETA_COPIAS = "copias"
+MAX_COPIAS = 60          # días con cambios que se conservan
 CAMPOS_EXPORT = ["Sitio", "Usuario", "Contraseña", "URL", "Categoría", "Notas",
                  "Creado", "Modificado"]
 CAMPOS_KEEPASSXC = ["Group", "Title", "Username", "Password", "URL", "Notes"]
@@ -78,19 +80,23 @@ class Entrada:
     creado: str = field(default_factory=_ahora)
     modificado: str = field(default_factory=_ahora)
     historial: list = field(default_factory=list)
+    extra: dict = field(default_factory=dict)   # campos de versiones posteriores
 
     @classmethod
     def desde_dict(cls, datos: dict) -> "Entrada":
-        conocidos = {f for f in cls.__dataclass_fields__}
+        conocidos = {f for f in cls.__dataclass_fields__} - {"extra"}
         limpio = {k: v for k, v in datos.items() if k in conocidos}
         entrada = cls(**limpio)
+        entrada.extra = {k: v for k, v in datos.items() if k not in conocidos}
         entrada.favorito = bool(entrada.favorito)
         if not isinstance(entrada.historial, list):
             entrada.historial = []
         return entrada
 
     def como_dict(self) -> dict:
-        return asdict(self)
+        datos = asdict(self)
+        extra = datos.pop("extra")
+        return {**extra, **datos}
 
     def coincide(self, texto: str) -> bool:
         texto = texto.lower()
@@ -111,6 +117,9 @@ class Boveda:
             Entrada.desde_dict(item) for item in datos.get("entradas", [])
         ]
         self.creada = datos.get("creada", _ahora())
+        # Lo que añada una versión posterior se conserva tal cual al guardar.
+        self._extra = {k: v for k, v in datos.items()
+                       if k not in ("creada", "modificada", "entradas")}
         self.recuperada = False              # se abrió desde el respaldo
         self.lineas_dudosas: list[int] = []  # de la última carga masiva
 
@@ -163,15 +172,37 @@ class Boveda:
 
     def guardar(self) -> None:
         datos = {
+            **self._extra,
             "creada": self.creada,
             "modificada": _ahora(),
             "entradas": [e.como_dict() for e in self.entradas],
         }
         contenido = crypto.cifrar(datos, self._contrasena, self._kdf)
+        self._copia_del_dia()
         try:
             crypto.escribir_atomico(self.ruta, contenido)
         except OSError as exc:
             raise ErrorBoveda(f"No se pudo guardar la bóveda: {exc}") from exc
+
+    def carpeta_copias(self) -> Path:
+        return self.ruta.parent / CARPETA_COPIAS
+
+    def _copia_del_dia(self) -> None:
+        """Antes del primer cambio de cada día se aparta la bóveda como estaba.
+
+        ``.bak`` solo conserva la versión anterior: tras dos guardados ya no
+        sirve para recuperar algo borrado por error.
+        """
+        destino = self.carpeta_copias() / f"{self.ruta.stem}-{datetime.now():%Y-%m-%d}.dat"
+        try:
+            if destino.exists() or not self.ruta.exists():
+                return
+            destino.parent.mkdir(mode=0o700, exist_ok=True)
+            crypto.escribir_privado(destino, self.ruta.read_bytes())
+            for vieja in sorted(destino.parent.glob(f"{self.ruta.stem}-*.dat"))[:-MAX_COPIAS]:
+                vieja.unlink()
+        except OSError:
+            pass  # Una copia que falla no debe impedir guardar el cambio.
 
     @contextmanager
     def _cambio(self):
@@ -229,10 +260,21 @@ class Boveda:
                 del entrada.historial[:-MAX_HISTORIAL]
 
             for clave, valor in campos.items():
-                if hasattr(entrada, clave) and clave not in ("id", "creado", "historial"):
+                if hasattr(entrada, clave) and clave not in ("id", "creado", "historial", "extra"):
                     setattr(entrada, clave, valor)
             entrada.modificado = _ahora()
         return entrada
+
+    def asignar_categorias(self, cambios: dict[str, str]) -> int:
+        """``{id: categoría}``. Todo se guarda de una vez; solo cambia la categoría."""
+        pendientes = [(e, cambios[e.id].strip()) for e in self.entradas
+                      if e.id in cambios and cambios[e.id].strip() != e.categoria]
+        if pendientes:
+            with self._cambio():
+                for entrada, categoria in pendientes:
+                    entrada.categoria = categoria
+                    entrada.modificado = _ahora()
+        return len(pendientes)
 
     def eliminar(self, ids: list[str]) -> int:
         objetivo = set(ids)

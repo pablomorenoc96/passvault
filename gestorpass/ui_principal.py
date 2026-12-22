@@ -143,8 +143,8 @@ class VentanaPrincipal(ttk.Frame):
 
     # Proporción del ancho disponible que ocupa cada columna. Suman menos de 1
     # para dejar holgura y que nunca aparezca barra horizontal.
-    PROPORCIONES = {"sitio": 0.225, "usuario": 0.255, "contrasena": 0.145,
-                    "fuerza": 0.205, "categoria": 0.13}
+    PROPORCIONES = {"sitio": 0.205, "usuario": 0.23, "contrasena": 0.14,
+                    "fuerza": 0.19, "categoria": 0.18}
 
     def _repartir_columnas(self, _evento=None) -> None:
         disponible = self.tree.winfo_width() - px(4)

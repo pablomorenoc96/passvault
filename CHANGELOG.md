@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-12-22
+
+### Added
+- **Sort into categories:** A window suggests a category for each account from its address and name, lets you change many at once and saves only when you confirm. It never reads passwords and works offline.
+- **Dated backups:** Before the first change of each day the vault is copied to `copias/`, keeping the last 60. The `.bak` file only held the previous version.
+
+### Fixed
+- **Newer vaults:** Fields written by a later version are kept when saving, and a vault with a newer format number is refused instead of being opened or treated as damaged.
+
+---
+
 ## [2.1.1] - 2026-12-21
 
 ### Fixed

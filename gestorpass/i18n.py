@@ -10,6 +10,17 @@ TEXTS: dict[str, dict[str, str]] = {
     "es": {
         # App & General
         "app_title": "PassVault",
+        "org_menu": "Ordenar por categorías...",
+        "org_title": "Ordenar por categorías",
+        "org_hint": "Se proponen categorías según la dirección y el nombre de cada sitio. "
+                    "Para cambiarlas, selecciona una o varias cuentas (Ctrl o Mayús), elige o "
+                    "escribe la categoría y pulsa Asignar. Nada cambia hasta que guardes.",
+        "org_only_empty": "Ver solo las que no tienen categoría",
+        "org_summary": "{total} cuentas · {sin} sin categoría",
+        "org_assign": "Asignar a las seleccionadas",
+        "org_done": "{n} cuentas actualizadas.",
+        "master_old_copies": "Las copias con fecha de días anteriores siguen abriendo con la "
+                             "contraseña anterior. Están en:\n{carpeta}",
         "vault_recovered": "La bóveda principal faltaba o estaba dañada y se abrió desde el respaldo.\n\n"
                            "Revisa tus cuentas: puede faltar el último cambio que hiciste.",
         "unexpected_error": "No se pudo completar la acción:\n\n{error}",
@@ -183,6 +194,17 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         # App & General
         "app_title": "PassVault",
+        "org_menu": "Sort into categories...",
+        "org_title": "Sort into categories",
+        "org_hint": "Categories are suggested from each site's address and name. To change them, "
+                    "select one or more accounts (Ctrl or Shift), pick or type a category and "
+                    "press Assign. Nothing changes until you save.",
+        "org_only_empty": "Show only accounts without a category",
+        "org_summary": "{total} accounts · {sin} without a category",
+        "org_assign": "Assign to selected",
+        "org_done": "{n} accounts updated.",
+        "master_old_copies": "Dated copies from earlier days still open with the previous "
+                             "password. They are in:\n{carpeta}",
         "vault_recovered": "The main vault was missing or damaged, so it was opened from the backup.\n\n"
                            "Check your accounts: your most recent change may be missing.",
         "unexpected_error": "The action could not be completed:\n\n{error}",
