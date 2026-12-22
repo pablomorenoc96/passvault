@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.1] - 2026-12-21
+
+### Fixed
+- **Linux binary crash:** The 2.1.0 executable bundled an old `libXft` and crashed on start where a color emoji font is installed. It is now built on Ubuntu 24.04 and needs glibc 2.39 or later. Windows and running from source were not affected.
+
+### Added
+- The release workflow opens the Linux executable before publishing it.
+
+---
+
 ## [2.1.0] - 2026-12-21
 
 ### Security

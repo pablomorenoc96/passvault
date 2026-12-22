@@ -61,7 +61,7 @@ O haciendo doble clic en `Iniciar Gestor.bat` en Windows. En Linux, `./iniciar_g
 
 Si no tienes Python instalado, hay binarios precompilados en la pestaña [Releases](https://github.com/pablomorenoc96/passvault/releases).
 
-En Linux, a partir de la 2.1.0:
+En Linux, a partir de la 2.1.1 (glibc 2.39 o posterior, como Ubuntu 24.04):
 
 ```bash
 tar -xzf PassVault-linux-x86_64.tar.gz && cd PassVault-linux-x86_64

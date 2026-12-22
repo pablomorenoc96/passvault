@@ -37,8 +37,8 @@ jobs:
           generate_release_notes: true
 
   build-linux:
-    # The oldest supported runner: its glibc also works on newer distributions.
-    runs-on: ubuntu-22.04
+    # Not older: Tk crashes on color emoji with the libXft (< 2.3.5) of 22.04.
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
 
@@ -60,6 +60,15 @@ jobs:
       - name: Build executable
         run: |
           pyinstaller gestor_passwords.spec
+
+      - name: Check that the executable opens
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool fonts-noto-color-emoji
+          xvfb-run -a bash herramientas/probar_ejecutable.sh dist/PassVault
+
+      - name: Package
+        run: |
           mkdir PassVault-linux-x86_64
           cp dist/PassVault PassVault-linux-x86_64/passvault
           cp passvault.desktop LICENSE PassVault-linux-x86_64/

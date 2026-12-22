@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "PassVault"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.1.1"
 VAULT_FILENAME = "vault.dat"
 PREFS_FILENAME = "preferencias.json"
 
