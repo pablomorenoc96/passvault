@@ -27,6 +27,7 @@ I built PassVault as a personal project because I wanted a simple, reliable way 
 - **Password Generator:** Uses Python's `secrets` module (operating system CSPRNG). Calculates Shannon entropy in bits and estimates brute-force crack times based on effective character sets.
 - **Sort into categories:** Suggests a category for each account from its address and name, and lets you change many at once.
 - **Tray and quick search:** Stays in the system tray and locks with the screen (Linux). `passvault --buscar` finds an account and copies its password with Enter.
+- **Types for you (Linux):** From the quick search, `Alt + Enter` types the username and password into the program you were in, after the desktop asks for your permission. It never presses Enter.
 - **Verification codes:** Shows the 6-digit codes (TOTP) of the accounts you add them to. Keeping them next to the password is convenient, but whoever opens the vault has both; leave the ones for your main email and bank on your phone.
 - **Audit Tool:** Scans the local vault for reused passwords across accounts, weak credentials (<60 bits of entropy), and empty entries.
 - **Localization:** Native English and Spanish interface with automatic Windows system locale detection and manual toggle in Settings.
@@ -39,7 +40,7 @@ For detailed cryptographic specifications, file format structure, and the comple
 
 To be clear about the project's scope:
 
-- **No browser autofill extension:** You copy and paste credentials using keyboard shortcuts (`Ctrl+C`, `Ctrl+U`). The clipboard automatically clears after 30 seconds. On Linux, copies carry the mark that Klipper and other history managers honor to skip them; a manager that ignores it will keep a copy.
+- **No browser autofill extension:** You copy and paste credentials using keyboard shortcuts (`Ctrl+C`, `Ctrl+U`) or, on Linux, let PassVault type them. It cannot tell which site is open, so it does not protect you from a fake page. The clipboard automatically clears after 30 seconds. On Linux, copies carry the mark that Klipper and other history managers honor to skip them; a manager that ignores it will keep a copy.
 - **No multi-device sync:** PassVault has zero networking code. If you need seamless synchronization across your phone and tablet, tools like Bitwarden or 1Password are much better choices.
 - **No password recovery:** Your master password is never stored. Decryption succeeds only if the GCM tag verifies. If you lose your master password, the data cannot be decrypted.
 

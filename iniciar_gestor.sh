@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$(readlink -f "$0")")"
 
-LIBRERIAS="import cryptography, argon2, openpyxl, PySide6.QtWidgets"
+LIBRERIAS="import cryptography, argon2, openpyxl, jeepney, PySide6.QtWidgets"
 if ! .venv/bin/python -c "$LIBRERIAS" 2>/dev/null; then
     if python3 -c "import PySide6.QtWidgets" 2>/dev/null; then
         python3 -m venv --system-site-packages .venv

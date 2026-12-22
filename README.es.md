@@ -27,6 +27,7 @@ Construí PassVault como un proyecto personal porque quería una forma sencilla 
 - **Generador de contraseñas:** Utiliza el módulo `secrets` de Python (CSPRNG del sistema operativo). Calcula la entropía de Shannon en bits y estima tiempos de descifrado por fuerza bruta.
 - **Ordenar por categorías:** propone una categoría para cada cuenta según su dirección y nombre, y permite cambiar muchas a la vez.
 - **Bandeja y búsqueda rápida:** se queda en la bandeja del sistema y se bloquea con la pantalla (Linux). `passvault --buscar` encuentra una cuenta y copia su contraseña con Enter.
+- **Escribe por ti (Linux):** desde la búsqueda rápida, `Alt + Enter` escribe el usuario y la contraseña en el programa donde estabas, después de que el escritorio te pida permiso. Nunca pulsa Enter.
 - **Códigos de verificación:** muestra los códigos de 6 dígitos (TOTP) de las cuentas a las que se los agregues. Tenerlos junto a la contraseña es cómodo, pero quien abra la bóveda tendrá los dos; deja en el teléfono los de tu correo principal y tu banco.
 - **Herramienta de auditoría:** Analiza la bóveda local en busca de contraseñas reutilizadas en varios sitios, credenciales débiles (<60 bits de entropía) y entradas vacías.
 - **Localización:** Interfaz bilingüe nativa (Español e Inglés) con autodetección del idioma del sistema y selector manual en Ajustes.
@@ -39,7 +40,7 @@ Para conocer la especificación criptográfica detallada, el formato binario y e
 
 Para mantener claras las expectativas sobre el alcance del proyecto:
 
-- **Sin extensión para navegador:** No rellena contraseñas automáticamente en el navegador. Las credenciales se copian con atajos de teclado (`Ctrl+C`, `Ctrl+U`). El portapapeles se limpia solo a los 30 segundos. En Linux, lo copiado lleva la marca que Klipper y otros historiales respetan para no guardarlo; un historial que la ignore sí conservará una copia.
+- **Sin extensión para navegador:** No rellena contraseñas automáticamente en el navegador. Las credenciales se copian con atajos de teclado (`Ctrl+C`, `Ctrl+U`) o, en Linux, las escribe PassVault. No sabe qué página está abierta, así que no te protege de una página falsa. El portapapeles se limpia solo a los 30 segundos. En Linux, lo copiado lleva la marca que Klipper y otros historiales respetan para no guardarlo; un historial que la ignore sí conservará una copia.
 - **Sin sincronización entre dispositivos:** PassVault no tiene código de red. Si necesitas sincronizar contraseñas entre tu teléfono móvil y tu computadora, herramientas como Bitwarden o 1Password son mucho más apropiadas.
 - **Sin recuperación de contraseña:** La contraseña maestra nunca se almacena en ninguna parte. Si la olvidas, es matemáticamente imposible recuperar los datos.
 

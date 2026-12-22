@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from .. import config, i18n, totp
 from ..boveda import (Boveda, BovedaCorrupta, ContrasenaIncorrecta, Entrada, ErrorBoveda,
                       buscar_excel_para_migrar, ruta_respaldo)
-from . import comun, dialogos, sistema
+from . import comun, dialogos, sistema, teclado
 from .acceso import Acceso
 from .buscar import Busqueda
 from .comun import L, elegir_archivo, mensaje, preguntar
@@ -21,6 +21,7 @@ from .principal import VentanaPrincipal
 
 REVISION_MS = 2000      # how often inactivity is checked
 SALTO_SUSPENSION = 20   # seconds without a check that mean the machine slept
+ESPERA_FOCO = 400        # ms for the previous window to get the keyboard back
 ACTIVIDAD = {QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.MouseMove, QEvent.Wheel}
 # Klipper and other histories do not keep what carries this mark.
 MARCA_SECRETA = "x-kde-passwordManagerHint"
@@ -57,6 +58,8 @@ class Controlador(QObject):
         self._vista = None, None      # selection and category before the lock
         self._ultimo_uso = self._ultima_revision = _ahora()
         self._copiado = None
+        self.escritor = teclado.Escritor(self)
+        self.escritor.terminado.connect(self._tras_escribir)
         self.reloj_portapapeles = QTimer(self, singleShot=True, timeout=self.limpiar_portapapeles)
         self.reloj_inactividad = QTimer(self, interval=REVISION_MS, timeout=self.vigilar_inactividad)
 
@@ -68,6 +71,7 @@ class Controlador(QObject):
         self.sesion = sistema.Sesion(self)
         self.sesion.ausente.connect(self.bloquear)
         self.qt.installEventFilter(self)
+        self.qt.focusWindowChanged.connect(self._cambio_foco)
         self._marcar_actividad()
         self._ultima_revision = _ahora()
         self.reloj_inactividad.start()
@@ -199,7 +203,8 @@ class Controlador(QObject):
             self._pedir_acceso("buscar")
             return
         if self.busqueda is None:
-            self.busqueda = Busqueda(self.boveda, self.copiar, self.copiar_totp)
+            self.busqueda = Busqueda(self.boveda, self.copiar, self.copiar_totp,
+                                     self.escribir if self._puede_escribir() else None)
             self.busqueda.finished.connect(self._tras_buscar)
         self.busqueda.show()
         self.busqueda.raise_()
@@ -213,6 +218,38 @@ class Controlador(QObject):
         # Without a tray icon there would be no way back to the program.
         if not (self.bloqueada or self.saliendo or self._residente()):
             self.mostrar()
+
+    # ------------------------------------------------------------------- typing
+    def _puede_escribir(self) -> bool:
+        # Without a tray the main window comes back and takes the focus.
+        return teclado.disponible() and self._residente()
+
+    def escribir(self, entrada: Entrada, solo_contrasena: bool = False) -> None:
+        """Types into whatever program gets the focus once the search is gone."""
+        try:
+            teclas = teclado.guion(entrada.usuario, entrada.contrasena, solo_contrasena)
+        except teclado.ErrorTeclado as exc:
+            self.aviso(str(exc))
+            return
+        QTimer.singleShot(ESPERA_FOCO, lambda: self._escribir_ya(teclas))
+
+    def _escribir_ya(self, teclas: list[int]) -> None:
+        if self.bloqueada:
+            return
+        propia = self.qt.focusWindow()
+        if propia is not None and propia.isVisible():
+            self.aviso(L("Pon el cursor en el campo del otro programa y abre la búsqueda desde ahí.",
+                         "Put the cursor in the other program's field and open the search from there."))
+            return
+        self.escritor.escribir(teclas)
+
+    def _cambio_foco(self, ventana) -> None:
+        if ventana is not None:   # one of ours: never type a password there
+            self.escritor.parar()
+
+    def _tras_escribir(self, problema: str) -> None:
+        if problema and not self.saliendo:
+            self.aviso(problema)
 
     def cerrar_ventana(self) -> None:
         """What the close button does: stay in the tray, or quit."""
@@ -289,6 +326,7 @@ class Controlador(QObject):
         if self.bloqueada or not self.boveda:
             return
         self.bloqueada = True
+        self.escritor.parar()
         self.limpiar_portapapeles()
         comun.cerrar_emergentes()
         if self.busqueda:
@@ -567,6 +605,7 @@ class Controlador(QObject):
     # --------------------------------------------------------------------- quit
     def salir(self, forzar: bool = False) -> None:
         self.saliendo = True
+        self.escritor.parar()
         self.reloj_inactividad.stop()
         self.limpiar_portapapeles()
         if self.bandeja:

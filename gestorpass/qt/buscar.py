@@ -9,6 +9,8 @@ from .. import i18n
 from .comun import L, tenue
 
 MAXIMO = 50
+MODIFICADORES = {Qt.ShiftModifier: Qt.Key_Shift, Qt.ControlModifier: Qt.Key_Control,
+                 Qt.AltModifier: Qt.Key_Alt, Qt.MetaModifier: Qt.Key_Meta}
 FLECHAS = {Qt.Key_Up, Qt.Key_Down, Qt.Key_PageUp, Qt.Key_PageDown}
 
 
@@ -16,13 +18,17 @@ class Busqueda(QDialog):
     """Never shows a password. ``al_copiar(text, label)`` does the copying.
 
     ``al_copiar_totp(entry)`` copies the current code and says whether it could.
+    ``al_escribir(entry, only_password)`` types into the previous window; None if it cannot.
     """
 
-    def __init__(self, boveda, al_copiar, al_copiar_totp):
+    def __init__(self, boveda, al_copiar, al_copiar_totp, al_escribir=None):
         super().__init__(None, Qt.Dialog | Qt.FramelessWindowHint)
         self.boveda = boveda
         self.al_copiar = al_copiar
         self.al_copiar_totp = al_copiar_totp
+        self.al_escribir = al_escribir
+        self._por_soltar: set | None = None   # keys still held after asking to type
+        self._solo_contrasena = False
         self._tuvo_foco = False
         self.setWindowTitle(L("Búsqueda rápida", "Quick search"))
         self.setModal(True)   # usable even while a form of the main window is open
@@ -57,7 +63,7 @@ class Busqueda(QDialog):
         self.lista.itemClicked.connect(lambda *_: self.copiar())
         caja.addWidget(self.lista, 1)
 
-        self.pie = tenue()
+        self.pie = tenue(ajustar=True)
         caja.addWidget(self.pie)
         self.llenar("")
 
@@ -81,8 +87,30 @@ class Busqueda(QDialog):
         entrada = self._elegida()
         if entrada:
             codigo = L("  ·  Ctrl+Enter: código", "  ·  Ctrl+Enter: code") if entrada.totp else ""
-            self.pie.setText(L(f"Enter: contraseña  ·  Mayús+Enter: usuario{codigo}  ·  Esc: cerrar",
-                               f"Enter: password  ·  Shift+Enter: username{codigo}  ·  Esc: close"))
+            texto = L(f"Enter: contraseña  ·  Mayús+Enter: usuario{codigo}  ·  Esc: cerrar",
+                      f"Enter: password  ·  Shift+Enter: username{codigo}  ·  Esc: close")
+            if self.al_escribir:
+                texto += "\n" + L(
+                    "Alt+Enter: escribir usuario y contraseña  ·  Alt+Mayús+Enter: solo contraseña",
+                    "Alt+Enter: type username and password  ·  Alt+Shift+Enter: only password")
+            self.pie.setText(texto)
+
+    def _pedir_escribir(self, evento) -> None:
+        """Waits until every key is up: a held Alt would turn the letters into shortcuts."""
+        self._solo_contrasena = bool(evento.modifiers() & Qt.ShiftModifier)
+        self._por_soltar = {tecla for m, tecla in MODIFICADORES.items() if evento.modifiers() & m}
+        self._por_soltar.add(evento.key())
+
+    def _soltada(self, tecla) -> None:
+        # With Shift held, the Alt key is reported as Meta.
+        self._por_soltar -= {Qt.Key_Alt, Qt.Key_Meta} if tecla in (Qt.Key_Alt, Qt.Key_Meta) else {tecla}
+        if self._por_soltar:
+            return
+        self._por_soltar = None
+        entrada = self._elegida()
+        if entrada:
+            self.accept()
+            self.al_escribir(entrada, self._solo_contrasena)
 
     def copiar_codigo(self) -> None:
         entrada = self._elegida()
@@ -105,12 +133,21 @@ class Busqueda(QDialog):
         self.accept()
 
     def eventFilter(self, _objeto, evento) -> bool:
+        if evento.type() == QEvent.KeyRelease and self._por_soltar is not None:
+            if not evento.isAutoRepeat():
+                self._soltada(evento.key())
+            return True
         if evento.type() == QEvent.KeyPress:
+            if self._por_soltar is not None:
+                return True
             if evento.key() in FLECHAS:
                 self.lista.keyPressEvent(evento)
                 return True
             if evento.key() in (Qt.Key_Return, Qt.Key_Enter):
-                if evento.modifiers() & Qt.ControlModifier:
+                if evento.modifiers() & Qt.AltModifier:
+                    if self.al_escribir and self._elegida():
+                        self._pedir_escribir(evento)
+                elif evento.modifiers() & Qt.ControlModifier:
                     self.copiar_codigo()
                 else:
                     self.copiar(usuario=bool(evento.modifiers() & Qt.ShiftModifier))

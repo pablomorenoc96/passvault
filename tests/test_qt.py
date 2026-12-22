@@ -10,8 +10,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtCore import QEvent, Qt, QTimer  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox  # noqa: E402
 
@@ -621,6 +621,65 @@ def test_editar_otra_cosa_no_toca_la_clave(con_codigo):
     con_codigo.editar_entrada(con_codigo.boveda.buscar("git")[0].id)
     entrada = con_codigo.boveda.buscar("git")[0]
     assert not errores and (entrada.totp, entrada.notas) == (SECRETO, "nueva")
+
+
+# ------------------------------------------------------------------------ typing
+@pytest.fixture
+def escribe(residente, monkeypatch):
+    monkeypatch.setattr(residente, "_puede_escribir", lambda: True)
+    monkeypatch.setattr(qtapp, "ESPERA_FOCO", 0)
+    residente.escrito = []
+    monkeypatch.setattr(residente.escritor, "escribir", residente.escrito.append)
+    return residente
+
+
+@pytest.mark.parametrize("mayus", [False, True])
+def test_escribir_espera_a_soltar_las_teclas(escribe, qt, mayus):
+    escribe.ventana.close()
+    escribe.buscar()
+    campo = escribe.busqueda.campo
+    QTest.keyClicks(campo, "git")
+    teclas = Qt.AltModifier | (Qt.ShiftModifier if mayus else Qt.NoModifier)
+
+    def tecla(tipo, cual, con=Qt.NoModifier):    # QTest would release Alt on its own
+        QApplication.sendEvent(campo, QKeyEvent(tipo, cual, con))
+
+    tecla(QEvent.KeyPress, Qt.Key_Return, teclas)
+    tecla(QEvent.KeyRelease, Qt.Key_Return, teclas)
+    assert escribe.busqueda.isVisible() and not escribe.escrito      # Alt is still down
+    if mayus:
+        tecla(QEvent.KeyRelease, Qt.Key_Meta, Qt.ShiftModifier)      # Alt, seen with Shift held
+        assert escribe.busqueda.isVisible()
+        tecla(QEvent.KeyRelease, Qt.Key_Shift)
+    else:
+        tecla(QEvent.KeyRelease, Qt.Key_Alt)
+    assert escribe.busqueda is None
+    assert esperar(lambda: escribe.escrito)
+    letras = "".join("|" if t == 0xFF09 else chr(t) for t in escribe.escrito[0])
+    assert letras == ("ghp_Secreto123!" if mayus else "octocat|ghp_Secreto123!")
+    assert QGuiApplication.clipboard().text() == ""                  # it is not copied
+
+
+def test_no_escribe_en_una_ventana_propia_ni_bloqueado(escribe, qt):
+    github = escribe.boveda.buscar("git")[0]
+    escribe.ventana.show()
+    escribe.ventana.activateWindow()
+    assert esperar(lambda: qt.focusWindow() is not None)
+    escribe._escribir_ya([1])
+    assert not escribe.escrito and "otro programa" in escribe.avisos[-1]
+    escribe.ventana.close()
+    escribe.escribir(github)
+    escribe.bloquear()
+    QTest.qWait(50)
+    assert not escribe.escrito
+
+
+def test_sin_permiso_de_escribir_no_se_ofrece(residente, monkeypatch):
+    monkeypatch.setattr(residente, "_puede_escribir", lambda: False)
+    residente.buscar()
+    assert "Alt+Enter" not in residente.busqueda.pie.text()
+    QTest.keyClick(residente.busqueda.campo, Qt.Key_Return, Qt.AltModifier)
+    assert residente.busqueda.isVisible()
 
 
 def test_no_exporta_si_se_bloqueo_eligiendo_archivo(ctl, datos, monkeypatch):

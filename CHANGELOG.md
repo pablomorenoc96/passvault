@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.3.0] - 2026-12-22
+
+### Added
+- **Typing for you (Linux):** With the cursor in the username field of any program, open the quick search and press `Alt + Enter`: PassVault types the username, Tab and the password without touching the clipboard. `Alt + Shift + Enter` types only the password. It uses the desktop portal, so the desktop asks for permission the first time after each start; the permission is kept in memory only.
+- It never presses Enter, waits until every key is released, and stops if a PassVault window gets the focus or the vault locks. Wayland does not say which program has the focus: check where the cursor is.
+
+### Changed
+- New dependency on Linux only: `jeepney` (pure Python), to talk to the local D-Bus.
+
+---
+
 ## [3.2.0] - 2026-12-22
 
 ### Added

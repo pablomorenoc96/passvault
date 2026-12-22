@@ -41,7 +41,7 @@ Thank you for your interest in contributing to PassVault. This project aims to r
 
 When submitting a pull request, please make sure your changes strictly uphold these invariants:
 
-1. **Zero Network / 100% Offline:** Never introduce network libraries (`requests`, `urllib.request`, `httpx`, `socket`). The only exception is `QLocalServer`/`QLocalSocket` in `gestorpass/qt/sistema.py`: a channel inside the machine, for the same user, that only receives "show" or "search" and never answers. PassVault must run entirely offline with zero cloud telemetry.
+1. **Zero Network / 100% Offline:** Never introduce network libraries (`requests`, `urllib.request`, `httpx`, `socket`). The only exception is `QLocalServer`/`QLocalSocket` in `gestorpass/qt/sistema.py`: a channel inside the machine, for the same user, that only receives "show" or "search" and never answers. `jeepney`, used by `gestorpass/qt/teclado.py` on Linux, only opens the local session D-Bus. PassVault must run entirely offline with zero cloud telemetry.
 2. **Cryptographic RNG:** Never use Python's pseudo-random `random` module for secrets, nonces, salts, or passwords. Always use the OS CSPRNG (`secrets`).
 3. **AEAD Encryption:** Cryptographic operations must use AES-256-GCM with fresh 96-bit random nonces and AAD header binding.
 4. **Key Derivation:** Argon2id (256 MiB RAM, 4 iterations, 4 lanes) with `scrypt` fallback.

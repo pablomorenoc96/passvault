@@ -44,6 +44,7 @@ PassVault is structured into decoupled modules with a strict unidirectional depe
 | `fortaleza.py` | Brute-force crack time modeling and dictionary penalty checks | Python standard library |
 | `auditoria.py` | Weak, reused and empty password review | None |
 | `qt/` | Window, dialogs, automatic lock and clipboard | `PySide6` |
+| `qt/teclado.py` | Typing into other programs through the desktop portal (Linux) | `jeepney` |
 | `qt/sistema.py` | Single instance (local channel), session lock and autostart | `PySide6` |
 | `i18n.py` | Bilingual translation catalog and OS locale detection | `ctypes` (Win32) |
 | `config.py` | Path resolution (`%APPDATA%` vs portable USB) and preferences | Standard library |
