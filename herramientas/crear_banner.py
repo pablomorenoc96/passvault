@@ -5,8 +5,12 @@ tipo chicle, con tipografía nítida, paleta slate/obsidian y especificaciones u
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gestorpass.config import APP_VERSION  # noqa: E402
 
 
 def generar_banner():
@@ -51,37 +55,43 @@ def generar_banner():
         ix, iy = 90, 118
         s_draw.rounded_rectangle(
             [ix + 4, iy + 12, ix + tam_icono - 4, iy + tam_icono + 14],
-            radius=34,
+            radius=35,
             fill=(0, 0, 0, 140)
         )
         sombra = sombra.filter(ImageFilter.GaussianBlur(14))
         base = Image.alpha_composite(base, sombra)
         base.paste(icono, (ix, iy), icono)
+        # Borde fino: el azul del icono casi se funde con el fondo
+        borde = tam_icono * 8 / 256
+        ImageDraw.Draw(base).rounded_rectangle(
+            [ix + borde, iy + borde, ix + tam_icono - borde, iy + tam_icono - borde],
+            radius=tam_icono * 54 / 256, outline=(56, 114, 195, 170), width=1)
 
     draw = ImageDraw.Draw(base)
 
-    # Función auxiliar para fuentes de Windows con fallback seguro
+    # Fuentes de Windows; en Linux se buscan las mismas si están instaladas
+    carpetas = [Path("C:/Windows/Fonts"), Path.home() / ".local/share/fonts/windows",
+                Path("/usr/share/fonts")]
+
     def obtener_fuente(nombres: list[str], tamano: int):
         for nombre in nombres:
-            ruta = Path("C:/Windows/Fonts") / f"{nombre}.ttf"
-            if ruta.exists():
-                try:
+            for carpeta in carpetas:
+                ruta = next(carpeta.rglob(f"{nombre}.ttf"), None) if carpeta.is_dir() else None
+                if ruta:
                     return ImageFont.truetype(str(ruta), tamano)
-                except Exception:
-                    pass
-        return ImageFont.load_default()
+        raise SystemExit(f"No se encontró ninguna de estas fuentes: {', '.join(nombres)}")
 
-    fuente_eyebrow = obtener_fuente(["segoeuib", "arialbd"], 12)
-    fuente_titulo = obtener_fuente(["segoeuib", "arialbd"], 54)
-    fuente_version = obtener_fuente(["segoeuib", "arialbd"], 13)
-    fuente_sub = obtener_fuente(["segoeui", "arial"], 20)
-    fuente_pill = obtener_fuente(["consola", "segoeui", "arial"], 13)
+    fuente_eyebrow = obtener_fuente(["segoeuib", "arialbd", "NotoSans-Bold", "DejaVuSans-Bold"], 12)
+    fuente_titulo = obtener_fuente(["segoeuib", "arialbd", "NotoSans-Bold", "DejaVuSans-Bold"], 54)
+    fuente_version = obtener_fuente(["segoeuib", "arialbd", "NotoSans-Bold", "DejaVuSans-Bold"], 13)
+    fuente_sub = obtener_fuente(["segoeui", "arial", "NotoSans-Regular", "DejaVuSans"], 20)
+    fuente_pill = obtener_fuente(["consola", "NotoSansMono-Regular", "DejaVuSansMono"], 13)
 
     # Margen izquierdo alineado de texto
     x_texto = 300
 
     # 1. Eyebrow técnico (pequeño, sobrio, tracking espaciado)
-    eyebrow = "OPEN SOURCE  ·  WINDOWS DESKTOP  ·  OFFLINE VAULT"
+    eyebrow = "OPEN SOURCE  ·  WINDOWS & LINUX  ·  OFFLINE VAULT"
     draw.text((x_texto, 106), eyebrow, font=fuente_eyebrow, fill=(96, 165, 250, 230))
 
     # 2. Título principal "PassVault"
@@ -95,7 +105,8 @@ def generar_banner():
 
     alto_badge = 22
     pad_badge_x = 10
-    bbox_ver = draw.textbbox((0, 0), "v2.0", font=fuente_version)
+    version = "v" + ".".join(APP_VERSION.split(".")[:2])
+    bbox_ver = draw.textbbox((0, 0), version, font=fuente_version)
     ancho_badge = (bbox_ver[2] - bbox_ver[0]) + pad_badge_x * 2
 
     b_x = bbox_tit[2] + 14
@@ -110,7 +121,7 @@ def generar_banner():
     )
     draw.text(
         (b_x + ancho_badge / 2, b_y + alto_badge / 2),
-        "v2.0",
+        version,
         font=fuente_version,
         fill=(96, 195, 255, 255),
         anchor="mm",
