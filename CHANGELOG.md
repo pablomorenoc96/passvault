@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.1.0] - 2026-12-22
+
+### Added
+- **Tray icon:** Closing the window keeps PassVault in the system tray, where a green dot shows that the vault is open. It can be turned off in Settings. `Ctrl + Q` or "Quit" in the menu closes it completely.
+- **Quick search:** `passvault --buscar` opens a small window: type, press Enter and the password is copied (Shift+Enter copies the username). On KDE the installed `passvault.desktop` assigns it to `Ctrl + Alt + K`; other desktops can bind that command themselves.
+- **Start with the session:** Optional, off by default. PassVault opens in the tray, locked.
+- **Lock with the screen:** On Linux the vault locks when the screen does and before the machine sleeps.
+
+### Changed
+- **Locking now closes the vault:** The decrypted accounts are dropped and read again from disk with the master password. Before, locking only hid the windows. A form left open keeps what was typed in it.
+- Memory use goes from about 50 MB to 60-70 MB.
+- Cancelling the unlock window leaves PassVault locked in the tray instead of quitting.
+- Opening PassVault twice brings back the running copy, so two copies can no longer overwrite each other's changes.
+
+---
+
 ## [3.0.0] - 2026-12-22
 
 The window was rewritten in Qt (PySide6). The vault format did not change: 2.2 vaults open as they are.

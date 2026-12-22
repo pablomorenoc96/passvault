@@ -4,7 +4,7 @@
 
 A lightweight, offline desktop password manager for Windows and Linux written in Python with a Qt (PySide6) window.
 
-PassVault stores your credentials in a locally encrypted database using AES-256-GCM and Argon2id. It runs completely offline, with no network sockets, no background telemetry, and no account subscriptions.
+PassVault stores your credentials in a locally encrypted database using AES-256-GCM and Argon2id. It runs completely offline, with no network connections, no background telemetry, and no account subscriptions.
 
 [🇪🇸 Documentación en Español](README.es.md)
 
@@ -15,7 +15,7 @@ PassVault stores your credentials in a locally encrypted database using AES-256-
 I built PassVault as a personal project because I wanted a simple, reliable way to manage credentials on Windows without two common trade-offs:
 
 1. **Cloud dependency:** Many modern password managers require creating a remote account and syncing data to external servers. If you just want a personal, local database that never leaves your machine, cloud-first tools are overkill.
-2. **Heavy memory footprint:** Most desktop clients today are wrapped in Electron and consume 300–600 MB of RAM just to display a list of strings. PassVault is built with Python and Qt widgets, with no embedded browser; it opens in about a second and sits at around 50 MB of RAM (measured on Linux).
+2. **Heavy memory footprint:** Most desktop clients today are wrapped in Electron and consume 300–600 MB of RAM just to display a list of strings. PassVault is built with Python and Qt widgets, with no embedded browser; it opens in about a second and sits at 60 to 70 MB of RAM (measured on Linux, from source).
 
 ---
 
@@ -26,6 +26,7 @@ I built PassVault as a personal project because I wanted a simple, reliable way 
 - **Atomic Writes:** Saves are written to a temporary file first, the existing file is rotated to `.bak`, and the file is atomically replaced to prevent corruption if power is cut mid-write.
 - **Password Generator:** Uses Python's `secrets` module (operating system CSPRNG). Calculates Shannon entropy in bits and estimates brute-force crack times based on effective character sets.
 - **Sort into categories:** Suggests a category for each account from its address and name, and lets you change many at once.
+- **Tray and quick search:** Stays in the system tray and locks with the screen (Linux). `passvault --buscar` finds an account and copies its password with Enter.
 - **Audit Tool:** Scans the local vault for reused passwords across accounts, weak credentials (<60 bits of entropy), and empty entries.
 - **Localization:** Native English and Spanish interface with automatic Windows system locale detection and manual toggle in Settings.
 
@@ -97,6 +98,8 @@ On Linux, all three are in `~/.local/share/GestorPasswords/` (or `$XDG_DATA_HOME
 - `Ctrl + F`: Search filter
 - `Ctrl + G`: Password generator
 - `Ctrl + L`: Lock vault immediately
+- `Ctrl + Q`: Quit completely (closing the window leaves it in the tray)
+- `Ctrl + Alt + K`: Quick search from any program (KDE, with `passvault.desktop` installed; elsewhere, bind `passvault --buscar`)
 - `Del`: Delete entry
 
 ---

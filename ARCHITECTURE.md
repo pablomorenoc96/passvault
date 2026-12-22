@@ -43,6 +43,7 @@ PassVault is structured into decoupled modules with a strict unidirectional depe
 | `fortaleza.py` | Brute-force crack time modeling and dictionary penalty checks | Python standard library |
 | `auditoria.py` | Weak, reused and empty password review | None |
 | `qt/` | Window, dialogs, automatic lock and clipboard | `PySide6` |
+| `qt/sistema.py` | Single instance (local channel), session lock and autostart | `PySide6` |
 | `i18n.py` | Bilingual translation catalog and OS locale detection | `ctypes` (Win32) |
 | `config.py` | Path resolution (`%APPDATA%` vs portable USB) and preferences | Standard library |
 
@@ -69,7 +70,8 @@ Like all desktop password managers (including Bitwarden, KeePassXC, and 1Passwor
 
 1. **Kernel-level keyloggers or memory scrapers:** An adversary with root/SYSTEM privileges or malware active in the user session can read decrypted passwords from process memory or capture keystrokes.
 2. **Compromised clipboard monitors:** While PassVault auto-clears the clipboard after 30 seconds, third-party clipboard history managers (if running on the host) may log copied text. On Linux, copies carry the `x-kde-passwordManagerHint` mark, which only works with managers that honor it.
-3. **Master password loss:** There is no back-door, telemetry, or remote recovery mechanism. If the user forgets their master password, the data is unrecoverable.
+3. **Data left in memory after locking:** Locking discards the decrypted accounts and the master password, but Python cannot guarantee that the memory they used is overwritten, and a form left open keeps its contents.
+4. **Master password loss:** There is no back-door, telemetry, or remote recovery mechanism. If the user forgets their master password, the data is unrecoverable.
 
 ---
 

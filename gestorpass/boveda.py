@@ -121,6 +121,7 @@ class Boveda:
         self._extra = {k: v for k, v in datos.items()
                        if k not in ("creada", "modificada", "entradas")}
         self.recuperada = False              # se abrió desde el respaldo
+        self.cerrada = False                 # bloqueada: sin datos en memoria
         self.lineas_dudosas: list[int] = []  # de la última carga masiva
 
     # ---------------------------------------------------------------- ciclo de vida
@@ -170,7 +171,27 @@ class Boveda:
         boveda.recuperada = True
         return boveda
 
+    def cerrar(self) -> None:
+        """Suelta los datos descifrados al bloquear. ``reabrir`` los lee del disco.
+
+        El objeto es el mismo para que un formulario a medias siga sirviendo.
+        """
+        self.cerrada = True
+        self.entradas, self._extra, self._contrasena = [], {}, None
+
+    def reabrir(self, contrasena: str) -> None:
+        nueva = Boveda.abrir(self.ruta, contrasena)
+        for campo in ("entradas", "_extra", "_contrasena", "_kdf", "creada", "recuperada"):
+            setattr(self, campo, getattr(nueva, campo))
+        self.cerrada = False
+
+    def _exigir_abierta(self) -> None:
+        # Guardar cerrada escribiría una bóveda vacía encima de la buena.
+        if self.cerrada:
+            raise ErrorBoveda("La bóveda está bloqueada")
+
     def guardar(self) -> None:
+        self._exigir_abierta()
         datos = {
             **self._extra,
             "creada": self.creada,
@@ -207,6 +228,7 @@ class Boveda:
     @contextmanager
     def _cambio(self):
         """Si no se puede guardar, la memoria vuelve a quedar igual que el disco."""
+        self._exigir_abierta()
         previas = [e.como_dict() for e in self.entradas]
         try:
             yield
@@ -216,6 +238,7 @@ class Boveda:
             raise
 
     def cambiar_maestra(self, nueva: str) -> None:
+        self._exigir_abierta()
         anterior = self._contrasena, self._kdf
         self._contrasena = nueva
         self._kdf = crypto.parametros_kdf()
@@ -306,6 +329,18 @@ class Boveda:
         if texto:
             resultado = [e for e in resultado if e.coincide(texto)]
         return resultado
+
+    def buscar(self, texto: str = "") -> list[Entrada]:
+        """``filtrar`` con lo más probable primero: el nombre que empieza así."""
+        texto = texto.strip().lower()
+
+        def peso(e: Entrada) -> tuple:
+            sitio = e.sitio.lower()
+            lugar = (0 if sitio.startswith(texto) else 1 if texto in sitio
+                     else 2 if texto in f"{e.usuario}\n{e.url}".lower() else 3)
+            return lugar, not e.favorito, sitio
+
+        return sorted(self.filtrar(texto), key=peso)
 
     def categorias(self) -> list[str]:
         vistos = {e.categoria.strip() for e in self.entradas if e.categoria.strip()}

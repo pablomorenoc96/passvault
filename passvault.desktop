@@ -11,3 +11,10 @@ Terminal=false
 Categories=Utility;Security;
 Keywords=password;vault;contraseñas;claves;
 StartupWMClass=Passvault
+Actions=buscar;
+
+[Desktop Action buscar]
+Name=Quick search
+Name[es]=Búsqueda rápida
+Exec=passvault --buscar
+X-KDE-Shortcuts=Ctrl+Alt+K

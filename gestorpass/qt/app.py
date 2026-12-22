@@ -1,19 +1,21 @@
 """Qt application: session, automatic lock, clipboard and global actions."""
 from __future__ import annotations
 
+import os
 import sys
 import time
 import traceback
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, QTimer
-from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, QTimer
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .. import config, i18n
 from ..boveda import (Boveda, BovedaCorrupta, ContrasenaIncorrecta, Entrada, ErrorBoveda,
                       buscar_excel_para_migrar, ruta_respaldo)
-from . import comun, dialogos
+from . import comun, dialogos, sistema
 from .acceso import Acceso
+from .buscar import Busqueda
 from .comun import L, elegir_archivo, mensaje, preguntar
 from .principal import VentanaPrincipal
 
@@ -44,62 +46,189 @@ class Controlador(QObject):
         comun.aplicar_tema(self.prefs.get("aspecto", "sistema"))
         self.boveda: Boveda | None = None
         self.ventana: VentanaPrincipal | None = None
+        self.acceso: Acceso | None = None
+        self.busqueda: Busqueda | None = None
+        self.bandeja: QSystemTrayIcon | None = None
         self.bloqueada = True
         self.saliendo = False
+        self.oculto = False           # started in the tray, with the session
+        self._luego = "mostrar"       # what to do after unlocking
+        self._ocultas = []            # windows hidden by the lock
+        self._vista = None, None      # selection and category before the lock
         self._ultimo_uso = self._ultima_revision = _ahora()
         self._copiado = None
         self.reloj_portapapeles = QTimer(self, singleShot=True, timeout=self.limpiar_portapapeles)
         self.reloj_inactividad = QTimer(self, interval=REVISION_MS, timeout=self.vigilar_inactividad)
 
     # ------------------------------------------------------------------ startup
-    def iniciar(self) -> bool:
-        """Asks for the master password and shows the window. False to quit."""
-        if not self._sesion_inicial():
-            return False
-        self.ventana = VentanaPrincipal(self)
-        self._colocar_ventana()
-        self.ventana.show()
-        self.ventana.tabla.setFocus()
+    def iniciar(self, orden: str = "mostrar") -> None:
+        """``nada`` starts locked in the tray, without asking for anything."""
+        self.oculto = orden == "nada"
+        self._crear_bandeja()
+        self.sesion = sistema.Sesion(self)
+        self.sesion.ausente.connect(self.bloquear)
+        self.qt.installEventFilter(self)
         self._marcar_actividad()
         self._ultima_revision = _ahora()
-        self.qt.installEventFilter(self)
         self.reloj_inactividad.start()
-        return True
+        self.obedecer(orden)
 
-    def _sesion_inicial(self) -> bool:
-        ruta = config.ruta_vault()
+    def obedecer(self, orden: str) -> None:
+        if orden == "mostrar":
+            self.mostrar()
+        elif orden == "buscar":
+            self.buscar()
 
-        if not ruta.exists() and not ruta_respaldo(ruta).exists():
-            maestra = Acceso("crear", ruta).pedir()
-            if not maestra:
-                return False
+    # ------------------------------------------------------------------- access
+    def _pedir_acceso(self, luego: str) -> None:
+        """Asks for the master password and then does ``luego``."""
+        self._luego = luego
+        if self.acceso is None:
+            ruta = config.ruta_vault()
+            if self.boveda is not None:
+                modo = "desbloquear"
+            elif ruta.exists() or ruta_respaldo(ruta).exists():
+                modo = "abrir"
+            else:
+                modo = "crear"
+            self.acceso = Acceso(modo, None if modo == "desbloquear" else ruta, self._abrir_boveda)
+            self.acceso.setModal(True)
+            self.acceso.finished.connect(self._tras_acceso)
+        self.acceso.show()
+        self.acceso.raise_()
+        self.acceso.activateWindow()
+
+    def _abrir_boveda(self, contrasena: str) -> bool | str:
+        try:
+            if self.boveda is None:
+                self.boveda = Boveda.abrir(config.ruta_vault(), contrasena)
+            else:
+                self.boveda.reabrir(contrasena)
+            return True
+        except ContrasenaIncorrecta:
+            return False
+        except (BovedaCorrupta, ErrorBoveda) as exc:
+            return str(exc)
+
+    def _tras_acceso(self, _resultado: int) -> None:
+        acceso, self.acceso = self.acceso, None
+        contrasena = acceso.contrasena
+        acceso.contrasena = None
+        acceso.deleteLater()
+        if contrasena is None:
+            primera_vez = self.boveda is None and not self.oculto
+            if primera_vez or not self._residente():
+                self.salir(forzar=True)
+            return
+        if acceso.modo == "crear":
             try:
-                self.boveda = Boveda.crear(ruta, maestra)
+                self.boveda = Boveda.crear(config.ruta_vault(), contrasena)
             except ErrorBoveda as exc:
                 mensaje(None, str(exc), QMessageBox.Critical)
-                return False
+                self.salir(forzar=True)
+                return
             self._ofrecer_migracion()
-            self.bloqueada = False
-            return True
-
-        abierta = {}
-
-        def verificar(contrasena):
-            try:
-                abierta["boveda"] = Boveda.abrir(ruta, contrasena)
-                return True
-            except ContrasenaIncorrecta:
-                return False
-            except (BovedaCorrupta, ErrorBoveda) as exc:
-                return str(exc)
-
-        if Acceso("abrir", ruta, verificar).pedir() is None:
-            return False
-        self.boveda = abierta["boveda"]
         self.bloqueada = False
+        self._marcar_actividad()
+        self._ultima_revision = _ahora()
+        self._pintar_bandeja()
         if self.boveda.recuperada:
+            self.boveda.recuperada = False
             mensaje(None, i18n.t("vault_recovered"), QMessageBox.Warning)
-        return True
+        if self.ventana:
+            (self.ventana.seleccion_actual, self.ventana.filtro_categoria) = self._vista
+            self.ventana.refrescar()
+        self.obedecer(self._luego)
+
+    # --------------------------------------------------------------------- tray
+    def _crear_bandeja(self) -> None:
+        self.bandeja = QSystemTrayIcon(self)
+        self.menu_bandeja = menu = QMenu()
+        # Kept and relabelled: rebuilding the menu would delete the action being run.
+        self.acciones = [menu.addAction("", accion) for accion in (self.mostrar, self.buscar)]
+        menu.addSeparator()
+        self.acciones += [menu.addAction("", accion) for accion in (self.bloquear, self.salir)]
+        self.bandeja.setContextMenu(self.menu_bandeja)
+        self.bandeja.activated.connect(self._clic_bandeja)
+        self._pintar_bandeja()
+        self.bandeja.show()
+
+    def _pintar_bandeja(self) -> None:
+        if not self.bandeja:
+            return
+        estado = L("bloqueado", "locked") if self.bloqueada else L("abierto", "unlocked")
+        self.bandeja.setIcon(icono_bandeja(abierta=not self.bloqueada))
+        self.bandeja.setToolTip(f"{config.APP_NAME}: {estado}")
+        for accion, texto in zip(self.acciones, (
+                L("Abrir PassVault", "Open PassVault"), L("Búsqueda rápida...", "Quick search..."),
+                i18n.t("btn_lock"), L("Salir", "Quit"))):
+            accion.setText(texto)
+        self.acciones[2].setEnabled(not self.bloqueada)
+
+    def _clic_bandeja(self, motivo) -> None:
+        if motivo == QSystemTrayIcon.ActivationReason.Trigger:
+            if self.ventana and self.ventana.isVisible() and self.ventana.isActiveWindow():
+                self.cerrar_ventana()
+            else:
+                self.mostrar()
+
+    def _residente(self) -> bool:
+        """True when the program can go on without any window."""
+        return bool(self.bandeja and QSystemTrayIcon.isSystemTrayAvailable()
+                    and (self.oculto or self.prefs.get("cerrar_a_bandeja", True)))
+
+    # ------------------------------------------------------------------ windows
+    def mostrar(self) -> None:
+        if self.bloqueada:
+            self._pedir_acceso("mostrar")
+            return
+        if self.ventana is None:
+            self.ventana = VentanaPrincipal(self)
+            self._colocar_ventana()
+            self.ventana.tabla.setFocus()
+        ocultas, self._ocultas = self._ocultas, []
+        for ventana in [self.ventana] + [w for w in ocultas if w is not self.ventana]:
+            ventana.setWindowState(ventana.windowState() & ~Qt.WindowMinimized)
+            ventana.show()
+        delante = QApplication.activeModalWidget() or self.ventana
+        delante.raise_()
+        delante.activateWindow()
+
+    def buscar(self) -> None:
+        if self.bloqueada:
+            self._pedir_acceso("buscar")
+            return
+        if self.busqueda is None:
+            self.busqueda = Busqueda(self.boveda, self.copiar)
+            self.busqueda.finished.connect(self._tras_buscar)
+        self.busqueda.show()
+        self.busqueda.raise_()
+        self.busqueda.activateWindow()
+        self.busqueda.campo.setFocus()
+
+    def _tras_buscar(self, _resultado: int = 0) -> None:
+        busqueda, self.busqueda = self.busqueda, None
+        if busqueda:
+            busqueda.deleteLater()
+        # Without a tray icon there would be no way back to the program.
+        if not (self.bloqueada or self.saliendo or self._residente()):
+            self.mostrar()
+
+    def cerrar_ventana(self) -> None:
+        """What the close button does: stay in the tray, or quit."""
+        if not self._residente():
+            self.salir()
+            return
+        self.ventana.mostrar_pass = False
+        self.ventana.refrescar()
+        self.ventana.hide()
+        if not self.prefs.get("aviso_bandeja"):
+            self.prefs["aviso_bandeja"] = True
+            config.guardar_preferencias(self.prefs)
+            self.aviso(L("PassVault sigue aquí, en la bandeja. Para cerrarlo del todo, usa «Salir» "
+                         "en su menú.",
+                         "PassVault is still here, in the tray. To close it completely, use \"Quit\" "
+                         "in its menu."))
 
     def _ofrecer_migracion(self) -> None:
         candidatos = buscar_excel_para_migrar()
@@ -161,27 +290,26 @@ class Controlador(QObject):
             return
         self.bloqueada = True
         self.limpiar_portapapeles()
-        self.ventana.mostrar_pass = False
-        self.ventana.refrescar()
+        comun.cerrar_emergentes()
+        if self.busqueda:
+            self.busqueda.reject()
         # An open form also shows passwords. It is hidden, not closed, so that
         # nothing half typed is lost.
-        comun.cerrar_emergentes()
-        visibles = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+        visibles = [w for w in QApplication.topLevelWidgets()
+                    if w.isVisible() and w.windowType() in (Qt.Window, Qt.Dialog)]
         visibles.sort(key=lambda w: w != self.ventana)   # main window back first
         for ventana in visibles:
             ventana.hide()
-
-        if Acceso("desbloquear", verificador=self.boveda.verificar_maestra).pedir() is None:
-            self.salir(forzar=True)
-            return
-        self.bloqueada = False
-        self._marcar_actividad()
-        self._ultima_revision = _ahora()
-        for ventana in visibles:
-            ventana.show()
-        if visibles:
-            visibles[-1].raise_()
-            visibles[-1].activateWindow()
+        self._ocultas = visibles
+        if self.ventana:
+            self._vista = self.ventana.seleccion_actual, self.ventana.filtro_categoria
+        self.boveda.cerrar()
+        if self.ventana:
+            self.ventana.mostrar_pass = False
+            self.ventana.refrescar()
+        self._pintar_bandeja()
+        if visibles:   # from the tray it locks silently
+            self._pedir_acceso("mostrar")
 
     # ---------------------------------------------------------------- clipboard
     def copiar(self, texto: str, etiqueta: str = "") -> None:
@@ -214,8 +342,10 @@ class Controlador(QObject):
         self._copiado = None
 
     def aviso(self, texto: str) -> None:
-        if self.ventana:
+        if self.ventana and self.ventana.isVisible() and not self.busqueda:
             self.ventana.statusBar().showMessage(texto, 5000)
+        elif self.bandeja:
+            self.bandeja.showMessage(config.APP_NAME, texto, self.qt.windowIcon(), 4000)
 
     # ------------------------------------------------------------------ entries
     def _intentar(self, accion) -> bool:
@@ -291,9 +421,16 @@ class Controlador(QObject):
                     + i18n.t("master_old_copies", carpeta=self.boveda.carpeta_copias()))
 
     def abrir_ajustes(self) -> None:
-        nuevos = dialogos.DialogoAjustes(self.ventana, self.prefs, str(config.ruta_vault())).pedir()
+        nuevos = dialogos.DialogoAjustes(self.ventana, self.prefs, str(config.ruta_vault()),
+                                         sistema.arranca_solo()).pedir()
         if not nuevos:
             return
+        arranque = nuevos.pop("arranque")
+        if arranque != sistema.arranca_solo():
+            try:
+                sistema.arrancar_solo(arranque)
+            except OSError as exc:
+                mensaje(self.ventana, str(exc), QMessageBox.Warning)
         cambio_idioma = nuevos["idioma"] != self.prefs.get("idioma")
         self.prefs.update(nuevos)
         config.guardar_preferencias(self.prefs)
@@ -301,6 +438,7 @@ class Controlador(QObject):
         if cambio_idioma:
             i18n.set_idioma(nuevos["idioma"])
             self._rehacer_ventana()
+            self._pintar_bandeja()
         self.aviso(i18n.t("success"))
 
     def _rehacer_ventana(self) -> None:
@@ -384,6 +522,7 @@ class Controlador(QObject):
                  ("Ctrl + F", "Ir al buscador", "Go to search"),
                  ("Ctrl + G", "Generador de contraseñas", "Password generator"),
                  ("Ctrl + L", "Bloquear la bóveda", "Lock the vault"),
+                 ("Ctrl + Q", "Salir del todo", "Quit completely"),
                  (L("Supr", "Del"), "Eliminar selección", "Delete selection"),
                  (L("Doble clic", "Double click"), "Editar", "Edit"),
                  (L("Clic derecho", "Right click"), "Menú de acciones", "Actions menu"),
@@ -408,6 +547,8 @@ class Controlador(QObject):
         self.saliendo = True
         self.reloj_inactividad.stop()
         self.limpiar_portapapeles()
+        if self.bandeja:
+            self.bandeja.hide()
         if self.ventana:
             if not (forzar or self.ventana.isMaximized()):
                 self.prefs["ancho_ventana"] = self.ventana.width()
@@ -433,6 +574,20 @@ def crear_aplicacion(argumentos: list[str]) -> QApplication:
     return qt
 
 
+def icono_bandeja(abierta: bool) -> QIcon:
+    """The padlock; while the vault is open it carries a green dot."""
+    lienzo = QApplication.windowIcon().pixmap(64, 64)
+    if abierta and not lienzo.isNull():
+        pintor = QPainter(lienzo)
+        pintor.setRenderHint(QPainter.Antialiasing)
+        lado = lienzo.width() / lienzo.devicePixelRatio()
+        pintor.setPen(QColor("white"))
+        pintor.setBrush(QColor(comun.EXITO))
+        pintor.drawEllipse(int(lado * 0.6), int(lado * 0.6), int(lado * 0.36), int(lado * 0.36))
+        pintor.end()
+    return QIcon(lienzo)
+
+
 def comprobar(qt: QApplication) -> int:
     """For the release build: shows the access window with the bundled libraries.
 
@@ -446,10 +601,22 @@ def comprobar(qt: QApplication) -> int:
 
 
 def main() -> None:
+    argumentos = sys.argv[1:]
+    # Taken before Qt starts: whoever shows the window needs it to get the focus.
+    ficha = os.environ.get("XDG_ACTIVATION_TOKEN", "")
     qt = crear_aplicacion(sys.argv)
-    if "--comprobar" in sys.argv:
+    if "--comprobar" in argumentos:
         sys.exit(comprobar(qt))
+    orden = ("buscar" if "--buscar" in argumentos else
+             "nada" if "--oculto" in argumentos else "mostrar")
+    nombre = sistema.nombre_canal(config.directorio_datos())
+    if sistema.avisar(nombre, orden, ficha):
+        return   # two copies would overwrite each other's changes
+    canal = sistema.Canal(nombre, qt)
+    canal.escuchar()
     controlador = Controlador(qt)
     sys.excepthook = controlador.error_inesperado
-    if controlador.iniciar():
+    canal.orden.connect(controlador.obedecer)
+    controlador.iniciar(orden)
+    if not controlador.saliendo:
         qt.exec()

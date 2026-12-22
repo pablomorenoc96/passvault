@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "PassVault"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 VAULT_FILENAME = "vault.dat"
 PREFS_FILENAME = "preferencias.json"
 
@@ -17,6 +17,8 @@ DEFAULTS = {
     "aspecto": "sistema",          # "sistema" | "oscuro" | "claro"
     "minutos_autobloqueo": 5,      # 0 = desactivado
     "segundos_portapapeles": 30,   # 0 = no limpiar
+    "cerrar_a_bandeja": True,      # cerrar la ventana no cierra el programa
+    "aviso_bandeja": False,        # ya se explicó una vez
     "gen_longitud": 20,
     "gen_mayusculas": True,
     "gen_minusculas": True,

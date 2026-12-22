@@ -17,6 +17,7 @@ from gestorpass.boveda import Boveda, Entrada  # noqa: E402
 from gestorpass.qt import app as qtapp  # noqa: E402
 from gestorpass.qt import comun  # noqa: E402
 from gestorpass.qt import dialogos  # noqa: E402
+from gestorpass.qt import sistema  # noqa: E402
 from gestorpass.qt.acceso import Acceso  # noqa: E402
 from gestorpass.qt.principal import OCULTO, VentanaPrincipal, partir  # noqa: E402
 
@@ -80,6 +81,14 @@ def cuando(clase, accion, errores, espera_ms=6000):
                 if w.isVisible() and hasattr(w, "done"):
                     w.done(0)
     QTimer.singleShot(0, lambda: mirar(espera_ms))
+
+
+def esperar(condicion, ms=5000):
+    for _ in range(ms // 20):
+        if condicion():
+            return True
+        QTest.qWait(20)
+    return condicion()
 
 
 def sitios(ventana):
@@ -285,6 +294,8 @@ def test_bloquear_conserva_el_formulario_a_medias(ctl, qt):
         d.sitio.setText("a medias")
         cuando(Acceso, desbloquear, errores)
         ctl.bloquear()
+        visto["cerrada"] = ctl.boveda.cerrada and not ctl.boveda.entradas
+        assert esperar(lambda: not ctl.bloqueada, 8000)
         visto["de_vuelta"] = d.isVisible() and ctl.ventana.isVisible()
         visto["texto"] = d.sitio.text()
         d.guardar()
@@ -293,7 +304,7 @@ def test_bloquear_conserva_el_formulario_a_medias(ctl, qt):
     ctl.nueva_entrada()
     assert not errores, errores
     assert visto == {"formulario_oculto": True, "ventana_oculta": True, "sigue": True,
-                     "de_vuelta": True, "texto": "a medias"}
+                     "cerrada": True, "de_vuelta": True, "texto": "a medias"}
     assert ctl.boveda.entradas[-1].sitio == "a medias"
 
 
@@ -330,6 +341,188 @@ def test_bloqueo_automatico(ctl, monkeypatch, quieto, sin_revisar, minutos, bloq
     ctl._ultimo_uso, ctl._ultima_revision = 10000 - quieto, 10000 - sin_revisar
     ctl.vigilar_inactividad()
     assert bool(bloqueos) is bloquea
+
+
+# -------------------------------------------------------------------------- tray
+@pytest.fixture
+def residente(ctl, monkeypatch):
+    """As in a desktop with a tray; the offscreen platform has none."""
+    monkeypatch.setattr(ctl, "_residente", lambda: True)
+    ctl._crear_bandeja()
+    avisos = []
+    monkeypatch.setattr(ctl, "aviso", avisos.append)
+    ctl.avisos = avisos
+    yield ctl
+    ctl.bandeja.hide()
+
+
+def abrir_con(ctl, qt, clave=CLAVE):
+    ctl.acceso.entrada.setText(clave)
+    ctl.acceso.boton.click()
+    qt.processEvents()
+
+
+def test_cerrar_la_ventana_la_deja_en_la_bandeja(residente, qt):
+    residente.ventana.alternar_visibilidad()
+    residente.ventana.close()
+    residente.ventana.close()
+    assert not residente.ventana.isVisible() and not residente.saliendo
+    assert not residente.ventana.mostrar_pass
+    assert config.cargar_preferencias()["aviso_bandeja"]
+    assert sum("bandeja" in a for a in residente.avisos) == 1   # explained only once
+    residente.mostrar()
+    assert residente.ventana.isVisible()
+
+
+def test_sin_bandeja_cerrar_la_ventana_sale(ctl, monkeypatch):
+    monkeypatch.setattr(ctl, "_residente", lambda: False)
+    ctl.ventana.close()
+    assert ctl.saliendo
+
+
+def test_desde_la_bandeja_bloquea_en_silencio(residente, qt):
+    residente.ventana.close()
+    residente.bloquear()
+    assert residente.bloqueada and residente.acceso is None
+    assert not residente.acciones[2].isEnabled()
+    assert "bloqueado" in residente.bandeja.toolTip()
+    residente.mostrar()
+    assert residente.acceso.isVisible() and not residente.ventana.isVisible()
+    abrir_con(residente, qt)
+    assert residente.ventana.isVisible() and len(sitios(residente.ventana)) == 3
+
+
+def test_cancelar_el_desbloqueo_conserva_todo_en_la_bandeja(residente, qt):
+    elegir(residente.ventana, "zeta")
+    filtro(residente.ventana, "Bancos")
+    elegir(residente.ventana, "banco.example")
+    elegida = residente.ventana.seleccion_actual
+    residente.bloquear()
+    residente.acceso.reject()
+    qt.processEvents()
+    assert residente.bloqueada and not residente.saliendo and residente.acceso is None
+    assert not [w for w in qt.topLevelWidgets() if w.isVisible()]
+    residente.buscar()                      # unlocks only for the search
+    abrir_con(residente, qt)
+    assert residente.busqueda.isVisible() and not residente.ventana.isVisible()
+    residente.busqueda.reject()
+    residente.mostrar()
+    assert sitios(residente.ventana) == ["banco.example"]
+    assert residente.ventana.seleccion_actual == elegida
+
+
+def test_la_busqueda_copia_con_enter(residente, qt):
+    residente.ventana.close()
+    residente.buscar()
+    busqueda = residente.busqueda
+    QTest.keyClicks(busqueda.campo, "git")
+    assert busqueda.lista.topLevelItemCount() == 1
+    textos = [busqueda.lista.topLevelItem(0).text(i) for i in (0, 1)]
+    assert textos == ["★ GitHub", "octocat"]      # never the password
+    QTest.keyClick(busqueda.campo, Qt.Key_Return)
+    assert QGuiApplication.clipboard().text() == "ghp_Secreto123!"
+    assert QGuiApplication.clipboard().mimeData().hasFormat(qtapp.MARCA_SECRETA)
+    assert residente.busqueda is None and not residente.ventana.isVisible()
+
+
+def test_la_busqueda_se_mueve_y_copia_el_usuario(residente, qt):
+    residente.buscar()
+    campo = residente.busqueda.campo
+    QTest.keyClick(campo, Qt.Key_Down)
+    QTest.keyClick(campo, Qt.Key_Return, Qt.ShiftModifier)
+    assert QGuiApplication.clipboard().text() == "ana"    # favorite first, then by name
+
+
+def test_la_busqueda_sin_resultados_no_copia(residente, qt):
+    QGuiApplication.clipboard().setText("de otro")
+    residente.buscar()
+    QTest.keyClicks(residente.busqueda.campo, "no existe")
+    QTest.keyClick(residente.busqueda.campo, Qt.Key_Return)
+    assert residente.busqueda.isVisible()
+    assert QGuiApplication.clipboard().text() == "de otro"
+
+
+def test_bloquear_cierra_la_busqueda_y_no_la_devuelve(residente, qt):
+    residente.ventana.close()
+    residente.buscar()
+    residente.bloquear()
+    assert residente.busqueda is None and residente.acceso is None and not residente._ocultas
+
+
+def test_arrancar_oculto_no_pregunta_nada(qt, datos, monkeypatch):
+    Boveda.crear(datos / "vault.dat", CLAVE)
+    control = qtapp.Controlador(qt)
+    i18n.set_idioma("es")
+    monkeypatch.setattr(control, "_residente", lambda: True)
+    control.iniciar("nada")
+    try:
+        assert control.boveda is None and control.acceso is None and control.ventana is None
+        control.obedecer("mostrar")
+        control.acceso.reject()
+        qt.processEvents()
+        assert not control.saliendo         # still there, in the tray
+        control.obedecer("mostrar")
+        abrir_con(control, qt)
+        assert control.ventana.isVisible() and not control.bloqueada
+        control.sesion.cambio(False)
+        assert not control.bloqueada
+        control.sesion.cambio(True)         # the screen was locked
+        assert control.bloqueada and control.boveda.cerrada
+    finally:
+        qt.removeEventFilter(control)
+        control.reloj_inactividad.stop()
+        control.bandeja.hide()
+        for ventana in qt.topLevelWidgets():
+            ventana.hide()
+            ventana.deleteLater()
+
+
+def test_segunda_copia_solo_avisa(qt, datos, monkeypatch):
+    nombre = sistema.nombre_canal(datos)
+    assert sistema.avisar(nombre, "mostrar") is False
+    canal = sistema.Canal(nombre)
+    assert canal.escuchar()
+    recibidas = []
+    canal.orden.connect(recibidas.append)
+    monkeypatch.setenv("XDG_ACTIVATION_TOKEN", "vieja")
+    for orden in ("buscar", "borrar-todo", "mostrar"):
+        assert sistema.avisar(nombre, orden, "ficha-1" if orden == "buscar" else "")
+    assert esperar(lambda: len(recibidas) == 2, 3000)
+    assert recibidas == ["buscar", "mostrar"]            # anything unknown is ignored
+    assert os.environ["XDG_ACTIVATION_TOKEN"] == "ficha-1"
+    if os.name == "posix":
+        assert os.stat(canal.servidor.fullServerName()).st_mode & 0o077 == 0
+    canal.servidor.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="desktop files")
+def test_arranque_con_la_sesion(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "con fig"))
+    monkeypatch.setattr(sistema, "_orden_propia", lambda: ["/ruta con espacio/100%/p$y", "--oculto"])
+    assert not sistema.arranca_solo()
+    sistema.arrancar_solo(True)
+    assert sistema.arranca_solo()
+    texto = (tmp_path / "con fig/autostart/passvault.desktop").read_text(encoding="utf-8")
+    assert 'Exec="/ruta con espacio/100%%/p\\\\$y" "--oculto"' in texto
+    sistema.arrancar_solo(False)
+    sistema.arrancar_solo(False)
+    assert not sistema.arranca_solo()
+
+
+def test_sin_red_en_el_codigo():
+    """The invariant of CONTRIBUTING.md: the local channel is the only exception."""
+    import ast
+    from pathlib import Path
+    prohibidos = {"socket", "requests", "httpx", "urllib.request", "http.client", "ssl", "random"}
+    for archivo in Path(config.__file__).parent.rglob("*.py"):
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+            if isinstance(nodo, ast.Import):
+                assert not prohibidos & {a.name for a in nodo.names}, archivo
+            elif isinstance(nodo, ast.ImportFrom):
+                assert nodo.module not in prohibidos, archivo
+                if nodo.module and nodo.module.endswith("QtNetwork"):
+                    assert archivo.name == "sistema.py"
+                    assert {a.name for a in nodo.names} == {"QLocalServer", "QLocalSocket"}
 
 
 def test_no_exporta_si_se_bloqueo_eligiendo_archivo(ctl, datos, monkeypatch):

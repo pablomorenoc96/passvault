@@ -4,7 +4,7 @@
 
 Gestor de contraseñas de escritorio para Windows y Linux, ligero y sin conexión a internet, desarrollado en Python con ventana en Qt (PySide6).
 
-PassVault almacena tus credenciales en una base de datos cifrada localmente con AES-256-GCM y derivación de claves Argon2id. Funciona 100% desconectado: sin sockets de red, sin telemetría y sin cuentas ni suscripciones.
+PassVault almacena tus credenciales en una base de datos cifrada localmente con AES-256-GCM y derivación de claves Argon2id. Funciona 100% desconectado: sin conexiones de red, sin telemetría y sin cuentas ni suscripciones.
 
 [🇺🇸 Read in English](README.md)
 
@@ -15,7 +15,7 @@ PassVault almacena tus credenciales en una base de datos cifrada localmente con 
 Construí PassVault como un proyecto personal porque quería una forma sencilla y confiable de guardar credenciales en Windows sin dos problemas habituales en los programas actuales:
 
 1. **Dependencia de la nube:** Muchos gestores modernos te obligan a crear una cuenta remota y sincronizar datos con servidores externos. Si solo buscas una base de datos local que nunca salga de tu máquina, las soluciones en la nube sobran.
-2. **Consumo excesivo de memoria:** Casi todas las aplicaciones de escritorio hoy en día están montadas sobre Electron y consumen entre 300 y 600 MB de RAM solo para mostrar una lista de textos. PassVault está hecho con Python y Qt, sin navegador incrustado; abre en cerca de un segundo y se mantiene en torno a los 50 MB de RAM (medido en Linux).
+2. **Consumo excesivo de memoria:** Casi todas las aplicaciones de escritorio hoy en día están montadas sobre Electron y consumen entre 300 y 600 MB de RAM solo para mostrar una lista de textos. PassVault está hecho con Python y Qt, sin navegador incrustado; abre en cerca de un segundo y se mantiene entre 60 y 70 MB de RAM (medido en Linux, desde el código).
 
 ---
 
@@ -26,6 +26,7 @@ Construí PassVault como un proyecto personal porque quería una forma sencilla 
 - **Escritura atómica:** Los cambios se escriben primero en un archivo temporal, el archivo previo se renombra a `.bak`, y finalmente se reemplaza atómicamente para evitar que un corte de luz o fallo corrompa la base de datos.
 - **Generador de contraseñas:** Utiliza el módulo `secrets` de Python (CSPRNG del sistema operativo). Calcula la entropía de Shannon en bits y estima tiempos de descifrado por fuerza bruta.
 - **Ordenar por categorías:** propone una categoría para cada cuenta según su dirección y nombre, y permite cambiar muchas a la vez.
+- **Bandeja y búsqueda rápida:** se queda en la bandeja del sistema y se bloquea con la pantalla (Linux). `passvault --buscar` encuentra una cuenta y copia su contraseña con Enter.
 - **Herramienta de auditoría:** Analiza la bóveda local en busca de contraseñas reutilizadas en varios sitios, credenciales débiles (<60 bits de entropía) y entradas vacías.
 - **Localización:** Interfaz bilingüe nativa (Español e Inglés) con autodetección del idioma del sistema y selector manual en Ajustes.
 
@@ -97,6 +98,8 @@ En Linux, los tres están en `~/.local/share/GestorPasswords/` (o en `$XDG_DATA_
 - `Ctrl + F`: Buscar en la lista
 - `Ctrl + G`: Generador de contraseñas
 - `Ctrl + L`: Bloquear bóveda
+- `Ctrl + Q`: Salir del todo (cerrar la ventana la deja en la bandeja)
+- `Ctrl + Alt + K`: Búsqueda rápida desde cualquier programa (KDE, con `passvault.desktop` instalado; en otros escritorios, asigna un atajo a `passvault --buscar`)
 - `Supr`: Eliminar cuenta
 
 ---

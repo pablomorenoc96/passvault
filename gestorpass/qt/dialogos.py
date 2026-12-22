@@ -477,7 +477,7 @@ class DialogoCambiarMaestra(Dialogo):
 
 # --------------------------------------------------------------------- settings
 class DialogoAjustes(Dialogo):
-    def __init__(self, padre, prefs: dict, ruta_vault: str):
+    def __init__(self, padre, prefs: dict, ruta_vault: str, arranque: bool = False):
         super().__init__(padre, i18n.t("settings_title"), 500)
         caja = self.caja
         caja.addWidget(titulo(i18n.t("settings_title")))
@@ -514,6 +514,16 @@ class DialogoAjustes(Dialogo):
         self.bloqueo = numero("settings_autolock_label", "minutos_autobloqueo", 5, 120, "min")
         self.portapapeles = numero("settings_clipboard_label", "segundos_portapapeles", 30, 300, "s")
 
+        caja.addWidget(seccion(L("Bandeja del sistema", "System tray")))
+        self.bandeja = QCheckBox(L("Al cerrar la ventana, seguir en la bandeja",
+                                   "Closing the window keeps it in the tray"))
+        self.bandeja.setChecked(bool(prefs.get("cerrar_a_bandeja", True)))
+        self.arranque = QCheckBox(L("Abrir en la bandeja al iniciar sesión (bloqueado)",
+                                    "Open in the tray when the session starts (locked)"))
+        self.arranque.setChecked(arranque)
+        caja.addWidget(self.bandeja)
+        caja.addWidget(self.arranque)
+
         caja.addWidget(seccion(L("Archivo de la bóveda", "Vault file")))
         ruta = tenue(ruta_vault, ajustar=True)
         ruta.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -525,7 +535,9 @@ class DialogoAjustes(Dialogo):
         self.listo({"idioma": self.idioma.currentData(),
                     "aspecto": next(c for c, b in self.temas.items() if b.isChecked()),
                     "minutos_autobloqueo": self.bloqueo.value(),
-                    "segundos_portapapeles": self.portapapeles.value()})
+                    "segundos_portapapeles": self.portapapeles.value(),
+                    "cerrar_a_bandeja": self.bandeja.isChecked(),
+                    "arranque": self.arranque.isChecked()})
 
 
 # --------------------------------------------------------------------- organize

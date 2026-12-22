@@ -162,7 +162,7 @@ class VentanaPrincipal(QMainWindow):
         accion(archivo, i18n.t("export_keepassxc"), lambda: app.exportar("keepassxc"))
         archivo.addSeparator()
         accion(archivo, i18n.t("btn_lock"), app.bloquear, "Ctrl+L")
-        accion(archivo, L("Salir", "Quit"), self.close)
+        accion(archivo, L("Salir", "Quit"), app.salir, "Ctrl+Q")
 
         herramientas = self.menuBar().addMenu(L("Herramientas", "Tools"))
         accion(herramientas, L("Generador de contraseñas", "Password generator"),
@@ -458,5 +458,5 @@ class VentanaPrincipal(QMainWindow):
         webbrowser.open(url)
 
     def closeEvent(self, evento) -> None:
-        evento.ignore()   # the application decides when to quit
-        self.app.salir()
+        evento.ignore()   # the application decides: tray or quit
+        self.app.cerrar_ventana()
