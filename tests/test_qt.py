@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +25,7 @@ from gestorpass.qt.acceso import Acceso  # noqa: E402
 from gestorpass.qt.principal import OCULTO, VentanaPrincipal, partir  # noqa: E402
 
 CLAVE = "MaestraSegura123!*Test"
+RAIZ = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="session")
@@ -376,8 +380,11 @@ def test_cerrar_la_ventana_la_deja_en_la_bandeja(residente, qt):
 
 def test_sin_bandeja_cerrar_la_ventana_sale(ctl, monkeypatch):
     monkeypatch.setattr(ctl, "_residente", lambda: False)
+    salidas = []
+    # Quitting for real with no loop running would end every later nested loop.
+    monkeypatch.setattr(ctl, "salir", lambda: salidas.append(1))
     ctl.ventana.close()
-    assert ctl.saliendo
+    assert salidas == [1]
 
 
 def test_desde_la_bandeja_bloquea_en_silencio(residente, qt):
@@ -485,9 +492,14 @@ def test_segunda_copia_solo_avisa(qt, datos, monkeypatch):
     recibidas = []
     canal.orden.connect(recibidas.append)
     monkeypatch.setenv("XDG_ACTIVATION_TOKEN", "vieja")
-    for orden in ("buscar", "borrar-todo", "mostrar"):
-        assert sistema.avisar(nombre, orden, "ficha-1" if orden == "buscar" else "")
-    assert esperar(lambda: len(recibidas) == 2, 3000)
+    # From another process, as it really happens.
+    guion = ("import sys; from gestorpass.qt import sistema;"
+             "sys.exit(0 if sistema.avisar(*sys.argv[1:]) else 5)")
+    for orden, ficha in (("buscar", "ficha-1"), ("borrar-todo", "x"), ("mostrar", "")):
+        otra = subprocess.Popen([sys.executable, "-c", guion, nombre, orden, ficha], cwd=RAIZ)
+        assert esperar(lambda: otra.poll() is not None, 30000), "the second copy did not finish"
+        assert otra.returncode == 0
+    assert esperar(lambda: len(recibidas) == 2, 3000), recibidas
     assert recibidas == ["buscar", "mostrar"]            # anything unknown is ignored
     assert os.environ["XDG_ACTIVATION_TOKEN"] == "ficha-1"
     if os.name == "posix":
@@ -512,7 +524,6 @@ def test_arranque_con_la_sesion(monkeypatch, tmp_path):
 def test_sin_red_en_el_codigo():
     """The invariant of CONTRIBUTING.md: the local channel is the only exception."""
     import ast
-    from pathlib import Path
     prohibidos = {"socket", "requests", "httpx", "urllib.request", "http.client", "ssl", "random"}
     for archivo in Path(config.__file__).parent.rglob("*.py"):
         for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):

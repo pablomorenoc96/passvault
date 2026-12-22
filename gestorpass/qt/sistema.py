@@ -35,7 +35,10 @@ def avisar(nombre: str, orden: str, ficha: str = "") -> bool:
         return False
     enchufe.write(f"{orden} {ficha}\n".encode())
     enchufe.waitForBytesWritten(1000)
-    enchufe.disconnectFromServer()
+    # The other side hangs up once it has read the order. Leaving earlier can
+    # lose it on Windows, where the pipe goes away with whoever wrote.
+    if enchufe.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+        enchufe.waitForDisconnected(3000)
     return True
 
 
@@ -64,13 +67,15 @@ class Canal(QObject):
             self._leer(enchufe)
 
     def _leer(self, enchufe) -> None:
-        while enchufe.canReadLine():
+        if enchufe.canReadLine():
             linea = bytes(enchufe.readLine(4096)).decode("utf-8", "replace")
+            enchufe.disconnectFromServer()   # one order per connection
             orden, _, ficha = linea.strip().partition(" ")
             if orden in ORDENES:
                 if ficha and "\0" not in ficha:
                     os.environ["XDG_ACTIVATION_TOKEN"] = ficha   # Qt spends it on the next window
                 self.orden.emit(orden)
+            return
         if enchufe.bytesAvailable() > 4096:
             enchufe.abort()
 
