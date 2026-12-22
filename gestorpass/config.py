@@ -15,6 +15,7 @@ PREFS_FILENAME = "preferencias.json"
 DEFAULTS = {
     "idioma": "auto",              # "auto" | "en" | "es"
     "tema": "oscuro",              # "oscuro" | "claro"
+    "aspecto": "sistema",          # Qt: "sistema" | "oscuro" | "claro"
     "minutos_autobloqueo": 5,      # 0 = desactivado
     "segundos_portapapeles": 30,   # 0 = no limpiar
     "gen_longitud": 20,

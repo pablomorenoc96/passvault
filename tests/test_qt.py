@@ -1,0 +1,417 @@
+"""Qt interface. Every test works on a throwaway folder, never on a real vault."""
+from __future__ import annotations
+
+import os
+
+import pytest
+
+pytest.importorskip("PySide6.QtWidgets")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt, QTimer  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox  # noqa: E402
+
+from gestorpass import config, i18n  # noqa: E402
+from gestorpass.boveda import Boveda, Entrada  # noqa: E402
+from gestorpass.qt import app as qtapp  # noqa: E402
+from gestorpass.qt import comun  # noqa: E402
+from gestorpass.qt import dialogos  # noqa: E402
+from gestorpass.qt.acceso import Acceso  # noqa: E402
+from gestorpass.qt.principal import OCULTO, VentanaPrincipal, partir  # noqa: E402
+
+CLAVE = "MaestraSegura123!*Test"
+
+
+@pytest.fixture(scope="session")
+def qt():
+    return qtapp.crear_aplicacion(["prueba"])
+
+
+@pytest.fixture
+def datos(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "directorio_datos", lambda: tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def ctl(qt, datos):
+    """A controller with an unlocked vault of invented accounts and its window."""
+    boveda = Boveda.crear(datos / "vault.dat", CLAVE)
+    for sitio, usuario, clave, categoria, favorito in (
+            ("GitHub", "octocat", "ghp_Secreto123!", "Trabajo", True),
+            ("banco.example", "ana", "123456", "Bancos", False),
+            ("zeta", "bruno", "Otra-Clave-99#x", "", False)):
+        boveda.agregar(Entrada(sitio=sitio, usuario=usuario, contrasena=clave,
+                               categoria=categoria, favorito=favorito))
+    control = qtapp.Controlador(qt)
+    i18n.set_idioma("es")
+    control.boveda = boveda
+    control.bloqueada = False
+    control.ventana = VentanaPrincipal(control)
+    control.ventana.show()
+    control.ventana.activateWindow()
+    qt.processEvents()
+    yield control
+    control.reloj_inactividad.stop()
+    for ventana in qt.topLevelWidgets():
+        ventana.hide()
+        ventana.deleteLater()
+    QGuiApplication.clipboard().clear()
+    qt.processEvents()
+
+
+def cuando(clase, accion, errores, espera_ms=6000):
+    """Runs ``accion(window)`` as soon as a window of ``clase`` is on screen."""
+    def mirar(resta):
+        for w in QApplication.topLevelWidgets():
+            if isinstance(w, clase) and w.isVisible():
+                try:
+                    accion(w)
+                except BaseException as exc:  # surfaced by the test
+                    errores.append(exc)
+                    w.done(0)
+                return
+        if resta > 0:
+            QTimer.singleShot(20, lambda: mirar(resta - 20))
+        else:
+            errores.append(AssertionError(f"no apareció {clase.__name__}"))
+            for w in QApplication.topLevelWidgets():
+                if w.isVisible() and hasattr(w, "done"):
+                    w.done(0)
+    QTimer.singleShot(0, lambda: mirar(espera_ms))
+
+
+def sitios(ventana):
+    arbol = ventana.tabla
+    return [arbol.topLevelItem(i).text(0).removeprefix("★ ") for i in range(arbol.topLevelItemCount())]
+
+
+def elegir(ventana, nombre):
+    arbol = ventana.tabla
+    for i in range(arbol.topLevelItemCount()):
+        if arbol.topLevelItem(i).text(0).removeprefix("★ ") == nombre:
+            arbol.seleccionar(arbol.topLevelItem(i))
+            return
+    raise AssertionError(nombre)
+
+
+def filtro(ventana, inicio):
+    lista = ventana.lateral
+    for i in range(lista.count()):
+        if lista.item(i).text().startswith(inicio):
+            lista.setCurrentRow(i)
+            return
+    raise AssertionError(inicio)
+
+
+# ------------------------------------------------------------------------ access
+def test_crear_exige_largo_y_coincidencia(qt, datos):
+    acceso = Acceso("crear")
+    for primera, segunda, ok in (("corta", "corta", False), ("unaclave-larga", "otra", False),
+                                 ("unaclave-larga", "unaclave-larga", True)):
+        acceso.entrada.setText(primera)
+        acceso.entrada2.setText(segunda)
+        acceso.boton.click()
+        assert (acceso.contrasena is not None) is ok
+        assert ok or acceso.lbl_error.text()
+    assert acceso.entrada.text() == ""
+
+
+def test_abrir_reintenta_tras_un_error(qt, datos):
+    acceso = Acceso("abrir", verificador=lambda c: c == "buena")
+    acceso.entrada.setText("mala")
+    acceso.boton.click()
+    assert acceso.contrasena is None and acceso.lbl_error.text() and acceso.entrada.text() == ""
+    acceso.entrada.setText("buena")
+    acceso.show()
+    QTest.keyClick(acceso.entrada, Qt.Key_Return)
+    assert acceso.contrasena == "buena"
+
+
+# ------------------------------------------------------------------- main window
+def test_tabla_filtros_y_busqueda(ctl):
+    v = ctl.ventana
+    assert sitios(v) == ["banco.example", "GitHub", "zeta"]
+    assert all(v.tabla.topLevelItem(i).text(2) == OCULTO for i in range(3))
+    filtro(v, "Bancos")
+    assert sitios(v) == ["banco.example"]
+    filtro(v, i18n.t("filter_favorites"))
+    assert sitios(v) == ["GitHub"]
+    filtro(v, i18n.t("filter_uncategorized"))
+    assert sitios(v) == ["zeta"]
+    filtro(v, i18n.t("filter_all"))
+    v.busqueda.setText("octo")
+    assert sitios(v) == ["GitHub"]
+    assert "1" in v.lbl_estado.text()
+
+
+def test_ordenar_por_fortaleza(ctl):
+    ctl.ventana.tabla.sortByColumn(3, Qt.AscendingOrder)
+    assert sitios(ctl.ventana)[0] == "banco.example"
+
+
+def test_ver_contrasenas(ctl):
+    v = ctl.ventana
+    v.alternar_visibilidad()
+    assert "123456" in {v.tabla.topLevelItem(i).text(2) for i in range(3)}
+    v.alternar_visibilidad()
+    assert "123456" not in {v.tabla.topLevelItem(i).text(2) for i in range(3)}
+
+
+def test_un_nombre_no_se_interpreta_como_html(ctl):
+    ctl.boveda.agregar(Entrada(sitio="<b>x</b>", usuario="<i>y</i>", contrasena="z"))
+    ctl.ventana.refrescar()
+    elegir(ctl.ventana, "<b>x</b>")
+    etiquetas = ctl.ventana.panel.widget().findChildren(QLabel)
+    propias = [e for e in etiquetas if e.text() in ("<b>x</b>", "<i>y</i>")]
+    assert len(propias) == 2 and all(e.textFormat() == Qt.PlainText for e in propias)
+
+
+def test_la_seleccion_no_depende_de_las_teclas_pulsadas(ctl, qt):
+    elegir(ctl.ventana, "GitHub")
+    QTest.keyPress(ctl.ventana.tabla, Qt.Key_Control, Qt.ControlModifier)
+    ctl.ventana.refrescar()     # Ctrl+L refreshes while Ctrl is still down
+    QTest.keyRelease(ctl.ventana.tabla, Qt.Key_Control)
+    assert [f.id_entrada for f in ctl.ventana.tabla.selectedItems()] == [ctl.ventana.seleccion_actual]
+
+
+def test_partir_solo_palabras_largas():
+    assert partir("texto corto") == "texto corto"
+    assert partir("a" * 40).replace("\u200b", "") == "a" * 40
+
+
+# --------------------------------------------------------------------- clipboard
+def test_ctrl_c_copia_la_contrasena_marcada_como_secreta(ctl, qt):
+    elegir(ctl.ventana, "GitHub")
+    ctl.ventana.tabla.setFocus()
+    qt.processEvents()
+    QTest.keyClick(ctl.ventana.tabla, Qt.Key_C, Qt.ControlModifier)
+    qt.processEvents()
+    portapapeles = QGuiApplication.clipboard()
+    assert portapapeles.text() == "ghp_Secreto123!"
+    assert bytes(portapapeles.mimeData().data(qtapp.MARCA_SECRETA)) == b"secret"
+
+
+def test_limpiar_borra_lo_propio_y_respeta_lo_ajeno(ctl):
+    portapapeles = QGuiApplication.clipboard()
+    ctl.copiar("secreto-1", "Contraseña")
+    assert ctl.reloj_portapapeles.isActive()
+    ctl.limpiar_portapapeles()
+    assert portapapeles.text() == ""
+
+    ctl.copiar("secreto-2", "Contraseña")
+    portapapeles.setText("cosa de otro programa")
+    ctl._copiado = "secreto-2"
+    # Offscreen, setText keeps ownership in this process: simulate losing it.
+    propio = type(portapapeles).ownsClipboard
+    try:
+        type(portapapeles).ownsClipboard = lambda _self: False
+        ctl.limpiar_portapapeles()
+    finally:
+        type(portapapeles).ownsClipboard = propio
+    assert portapapeles.text() == "cosa de otro programa"
+
+
+# ----------------------------------------------------------------------- entries
+def test_alta_edicion_y_borrado_quedan_en_disco(ctl, datos):
+    errores = []
+
+    def alta(d):
+        d.guardar()
+        assert d.lbl_error.text()            # the site is required
+        d.sitio.setText("nuevo.example")
+        d.campo_pass.entrada.setText("Clave-Nueva-1")
+        d.categoria.setCurrentText("Correo")
+        d.guardar()
+
+    cuando(dialogos.DialogoEntrada, alta, errores)
+    ctl.nueva_entrada()
+    assert not errores, errores
+    assert Boveda.abrir(datos / "vault.dat", CLAVE).entradas[-1].categoria == "Correo"
+
+    def edicion(d):
+        d.usuario.setText("cambiado")
+        d.guardar()
+
+    elegir(ctl.ventana, "nuevo.example")
+    cuando(dialogos.DialogoEntrada, edicion, errores)
+    ctl.ventana.editar_entrada()
+    assert not errores, errores
+    assert Boveda.abrir(datos / "vault.dat", CLAVE).entradas[-1].usuario == "cambiado"
+
+    elegir(ctl.ventana, "nuevo.example")
+    cuando(QMessageBox, lambda c: c.defaultButton().click(), errores)   # "Cancel"
+    ctl.ventana.eliminar_entradas()
+    assert len(ctl.boveda.entradas) == 4
+    elegir(ctl.ventana, "nuevo.example")
+    cuando(QMessageBox, lambda c: next(b for b in c.buttons()
+                                       if c.buttonRole(b) == QMessageBox.YesRole).click(), errores)
+    ctl.ventana.eliminar_entradas()
+    assert not errores, errores
+    assert len(Boveda.abrir(datos / "vault.dat", CLAVE).entradas) == 3
+
+
+def test_cancelar_no_guarda(ctl, datos):
+    antes = (datos / "vault.dat").read_bytes()
+    errores = []
+
+    def escribir_y_cancelar(d):
+        d.sitio.setText("no")
+        d.reject()
+
+    cuando(dialogos.DialogoEntrada, escribir_y_cancelar, errores)
+    ctl.nueva_entrada()
+    assert not errores and (datos / "vault.dat").read_bytes() == antes
+
+
+# -------------------------------------------------------------------------- lock
+def test_bloquear_conserva_el_formulario_a_medias(ctl, qt):
+    errores, visto = [], {}
+
+    def desbloquear(a):
+        visto["formulario_oculto"] = not formulario[0].isVisible()
+        visto["ventana_oculta"] = not ctl.ventana.isVisible()
+        a.entrada.setText("mala")
+        a.boton.click()
+        visto["sigue"] = a.isVisible()
+        a.entrada.setText(CLAVE)
+        a.boton.click()
+
+    formulario = []
+
+    def rellenar(d):
+        formulario.append(d)
+        d.sitio.setText("a medias")
+        cuando(Acceso, desbloquear, errores)
+        ctl.bloquear()
+        visto["de_vuelta"] = d.isVisible() and ctl.ventana.isVisible()
+        visto["texto"] = d.sitio.text()
+        d.guardar()
+
+    cuando(dialogos.DialogoEntrada, rellenar, errores)
+    ctl.nueva_entrada()
+    assert not errores, errores
+    assert visto == {"formulario_oculto": True, "ventana_oculta": True, "sigue": True,
+                     "de_vuelta": True, "texto": "a medias"}
+    assert ctl.boveda.entradas[-1].sitio == "a medias"
+
+
+def test_cerrar_el_desbloqueo_sale_sin_guardar(ctl, qt, datos):
+    antes = (datos / "vault.dat").read_bytes()
+    errores = []
+
+    def rellenar(d):
+        d.sitio.setText("no debe guardarse")
+        cuando(Acceso, lambda a: a.reject(), errores)
+        ctl.bloquear()
+
+    cuando(dialogos.DialogoEntrada, rellenar, errores)
+    tope = QTimer(singleShot=True, timeout=qt.quit)
+    tope.start(8000)
+    QTimer.singleShot(0, ctl.nueva_entrada)
+    qt.exec()                # quitting must end every nested window
+    tope.stop()
+    assert ctl.saliendo and ctl.bloqueada
+    assert not errores and (datos / "vault.dat").read_bytes() == antes
+
+
+@pytest.mark.parametrize("quieto, sin_revisar, minutos, bloquea", [
+    (10, 2, 5, False),
+    (301, 2, 5, True),
+    (30, 25, 5, True),       # the machine was suspended
+    (9999, 9999, 0, False),  # automatic lock off
+])
+def test_bloqueo_automatico(ctl, monkeypatch, quieto, sin_revisar, minutos, bloquea):
+    bloqueos = []
+    monkeypatch.setattr(qtapp, "_ahora", lambda: 10000)
+    monkeypatch.setattr(ctl, "bloquear", lambda automatico=False: bloqueos.append(1))
+    ctl.prefs["minutos_autobloqueo"] = minutos
+    ctl._ultimo_uso, ctl._ultima_revision = 10000 - quieto, 10000 - sin_revisar
+    ctl.vigilar_inactividad()
+    assert bool(bloqueos) is bloquea
+
+
+def test_no_exporta_si_se_bloqueo_eligiendo_archivo(ctl, datos, monkeypatch):
+    destino = datos / "plano.csv"
+
+    def elegir_mientras_bloquea(*_a, **_k):
+        ctl.bloqueada = True
+        return str(destino)
+
+    monkeypatch.setattr(qtapp, "preguntar", lambda *_a, **_k: True)
+    monkeypatch.setattr(qtapp, "elegir_archivo", elegir_mientras_bloquea)
+    ctl.exportar("csv")
+    assert not destino.exists()
+
+
+# ----------------------------------------------------------------------- tools
+def test_generador_entrega_la_contrasena(ctl):
+    errores = []
+
+    def usar(d):
+        d.longitud.setValue(32)
+        assert len(d.resultado.text()) == 32
+        d.usar()
+
+    cuando(dialogos.DialogoGenerador, usar, errores)
+    nueva = dialogos.DialogoGenerador(ctl.ventana, ctl.prefs, elegir=True).pedir()
+    assert not errores, errores
+    assert len(nueva) == 32 and ctl.prefs["gen_longitud"] == 32
+
+
+def test_ordenar_por_categorias(ctl):
+    errores = []
+
+    def asignar(d):
+        d.solo_vacias.setChecked(True)
+        d.tabla.selectAll()
+        d.categoria.setCurrentText("Compras")
+        d.asignar()
+        d.guardar()
+
+    cuando(dialogos.DialogoOrganizar, asignar, errores)
+    ctl.organizar()
+    assert not errores, errores
+    assert {e.sitio: e.categoria for e in ctl.boveda.entradas}["zeta"] in ("Compras", "Tecnología")
+
+
+def test_analisis_cuenta_debiles(ctl):
+    errores, visto = [], {}
+
+    def mirar(d):
+        visto["filas"] = d.tabla.topLevelItemCount()
+        d.reject()
+
+    cuando(dialogos.DialogoAuditoria, mirar, errores)
+    ctl.abrir_auditoria()
+    assert not errores and visto["filas"] >= 1
+
+
+def test_cambiar_idioma_rehace_la_ventana(ctl):
+    errores = []
+
+    def ingles(d):
+        d.idioma.setCurrentIndex(d.idioma.findData("en"))
+        d.guardar()
+
+    anterior = ctl.ventana
+    anterior.busqueda.setText("git")
+    cuando(dialogos.DialogoAjustes, ingles, errores)
+    ctl.abrir_ajustes()
+    assert not errores, errores
+    assert ctl.ventana is not anterior and ctl.ventana.busqueda.text() == "git"
+    assert ctl.ventana.menuBar().actions()[0].text() == "File"
+    assert config.cargar_preferencias()["idioma"] == "en"
+    i18n.set_idioma("es")
+
+
+def test_el_tema_cambia_los_colores_y_vuelve(qt):
+    del_sistema = qt.palette().window().color()
+    comun.aplicar_tema("claro")
+    assert qt.palette().window().color().lightness() > 200
+    comun.aplicar_tema("oscuro")
+    assert qt.palette().window().color().lightness() < 50
+    comun.aplicar_tema("sistema")
+    assert qt.palette().window().color() == del_sistema

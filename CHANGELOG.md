@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- New Qt (PySide6) interface in `gestorpass/qt`, at feature parity with the Tk one. Trial only:
+  run it with `python -m gestorpass.qt`. The released program still uses Tk.
+- Theme can follow the desktop.
+
+---
+
 ## [2.2.0] - 2026-12-22
 
 ### Added
