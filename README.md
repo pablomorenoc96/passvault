@@ -27,6 +27,7 @@ I built PassVault as a personal project because I wanted a simple, reliable way 
 - **Password Generator:** Uses Python's `secrets` module (operating system CSPRNG). Calculates Shannon entropy in bits and estimates brute-force crack times based on effective character sets.
 - **Sort into categories:** Suggests a category for each account from its address and name, and lets you change many at once.
 - **Tray and quick search:** Stays in the system tray and locks with the screen (Linux). `passvault --buscar` finds an account and copies its password with Enter.
+- **Verification codes:** Shows the 6-digit codes (TOTP) of the accounts you add them to. Keeping them next to the password is convenient, but whoever opens the vault has both; leave the ones for your main email and bank on your phone.
 - **Audit Tool:** Scans the local vault for reused passwords across accounts, weak credentials (<60 bits of entropy), and empty entries.
 - **Localization:** Native English and Spanish interface with automatic Windows system locale detection and manual toggle in Settings.
 
@@ -95,6 +96,7 @@ On Linux, all three are in `~/.local/share/GestorPasswords/` (or `$XDG_DATA_HOME
 - `Ctrl + E`: Edit selected entry
 - `Ctrl + C`: Copy password
 - `Ctrl + U`: Copy username
+- `Ctrl + T`: Copy verification code
 - `Ctrl + F`: Search filter
 - `Ctrl + G`: Password generator
 - `Ctrl + L`: Lock vault immediately

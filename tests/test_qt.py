@@ -536,6 +536,93 @@ def test_sin_red_en_el_codigo():
                     assert {a.name for a in nodo.names} == {"QLocalServer", "QLocalSocket"}
 
 
+# -------------------------------------------------------------------- 2FA codes
+SECRETO = "JBSWY3DPEHPK3PXP"
+
+
+@pytest.fixture
+def con_codigo(residente, monkeypatch):
+    from gestorpass import totp
+    monkeypatch.setattr(totp.time, "time", lambda: 1_000_000_015.0)
+    github = residente.boveda.buscar("git")[0]
+    residente.boveda.actualizar(github.id, totp=SECRETO)
+    residente.ventana.refrescar()
+    residente.esperado = totp.leer(SECRETO).codigo()
+    return residente
+
+
+def test_el_panel_muestra_y_copia_el_codigo(con_codigo):
+    ventana = con_codigo.ventana
+    elegir(ventana, "GitHub")
+    assert ventana.lbl_codigo.text().replace(" ", "") == con_codigo.esperado
+    assert " 5 s" in ventana.lbl_restan.text() and ventana.reloj_totp.isActive()
+    ventana.copiar_totp()
+    assert QGuiApplication.clipboard().text() == con_codigo.esperado
+    assert SECRETO not in " ".join(w.text() for w in ventana.panel.findChildren(QLabel))
+    elegir(ventana, "zeta")
+    assert not ventana.reloj_totp.isActive() and ventana.totp_visible is None
+    ventana.copiar_totp()
+    assert "no tiene código" in con_codigo.avisos[-1]
+
+
+def test_al_bloquear_se_olvida_el_codigo(con_codigo):
+    elegir(con_codigo.ventana, "GitHub")
+    con_codigo.ventana.close()
+    con_codigo.bloquear()
+    assert con_codigo.ventana.totp_visible is None and not con_codigo.ventana.reloj_totp.isActive()
+
+
+def test_la_busqueda_copia_el_codigo(con_codigo):
+    con_codigo.buscar()
+    busqueda = con_codigo.busqueda
+    assert "Ctrl+Enter" in busqueda.pie.text()          # GitHub, the favorite, is first
+    QTest.keyClick(busqueda.campo, Qt.Key_Down)
+    assert "Ctrl+Enter" not in busqueda.pie.text()
+    QTest.keyClick(busqueda.campo, Qt.Key_Return, Qt.ControlModifier)
+    assert busqueda.isVisible()                         # nothing to copy: it stays
+    QTest.keyClick(busqueda.campo, Qt.Key_Up)
+    QTest.keyClick(busqueda.campo, Qt.Key_Return, Qt.ControlModifier)
+    assert con_codigo.busqueda is None
+    assert QGuiApplication.clipboard().text() == con_codigo.esperado
+
+
+@pytest.mark.parametrize("boton, queda", [(QMessageBox.NoRole, SECRETO), (QMessageBox.YesRole, "")])
+def test_quitar_la_clave_pide_confirmacion(con_codigo, boton, queda):
+    errores = []
+
+    def contestar(caja):
+        next(b for b in caja.buttons() if caja.buttonRole(b) == boton).click()
+
+    def editar(d):
+        d.campo_totp.entrada.setText("123456")
+        d.guardar()
+        assert "corta" in d.lbl_error.text() and d.isVisible()
+        d.campo_totp.entrada.clear()
+        cuando(QMessageBox, contestar, errores)
+        d.guardar()
+        if d.isVisible():
+            d.reject()
+
+    cuando(dialogos.DialogoEntrada, editar, errores)
+    con_codigo.editar_entrada(con_codigo.boveda.buscar("git")[0].id)
+    assert not errores, errores
+    assert con_codigo.boveda.buscar("git")[0].totp == queda
+
+
+def test_editar_otra_cosa_no_toca_la_clave(con_codigo):
+    errores = []
+
+    def editar(d):
+        assert con_codigo.esperado in d.lbl_totp.text().replace(" ", "")
+        d.notas.setPlainText("nueva")
+        d.guardar()
+
+    cuando(dialogos.DialogoEntrada, editar, errores)
+    con_codigo.editar_entrada(con_codigo.boveda.buscar("git")[0].id)
+    entrada = con_codigo.boveda.buscar("git")[0]
+    assert not errores and (entrada.totp, entrada.notas) == (SECRETO, "nueva")
+
+
 def test_no_exporta_si_se_bloqueo_eligiendo_archivo(ctl, datos, monkeypatch):
     destino = datos / "plano.csv"
 
@@ -608,6 +695,21 @@ def test_cambiar_idioma_rehace_la_ventana(ctl):
     assert ctl.ventana.menuBar().actions()[0].text() == "File"
     assert config.cargar_preferencias()["idioma"] == "en"
     i18n.set_idioma("es")
+
+
+def test_menu_de_idioma(ctl):
+    def opciones():
+        menu = next(a.menu() for a in ctl.ventana.menuBar().actions() if a.text() == "Idioma / Language")
+        return {a.text(): a for a in menu.actions()}
+
+    assert [t for t, a in opciones().items() if a.isChecked()] == ["Español"]
+    opciones()["English"].trigger()
+    assert ctl.ventana.menuBar().actions()[0].text() == "File"
+    assert [t for t, a in opciones().items() if a.isChecked()] == ["English"]
+    assert config.cargar_preferencias()["idioma"] == "en"
+    opciones()["Español"].trigger()
+    assert ctl.ventana.menuBar().actions()[0].text() == "Archivo"
+    assert config.cargar_preferencias()["idioma"] == "es"
 
 
 def test_el_tema_cambia_los_colores_y_vuelve(qt):

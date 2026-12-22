@@ -16,6 +16,7 @@ from pathlib import Path
 from . import crypto
 # Se re-exportan para que quien use la bóveda no tenga que importar crypto.
 from .crypto import BovedaCorrupta, ContrasenaIncorrecta, ErrorBoveda
+from .i18n import L
 
 __all__ = ["Boveda", "Entrada", "ErrorBoveda", "ContrasenaIncorrecta",
            "BovedaCorrupta", "buscar_excel_para_migrar"]
@@ -24,8 +25,8 @@ MAX_HISTORIAL = 10
 CARPETA_COPIAS = "copias"
 MAX_COPIAS = 60          # días con cambios que se conservan
 CAMPOS_EXPORT = ["Sitio", "Usuario", "Contraseña", "URL", "Categoría", "Notas",
-                 "Creado", "Modificado"]
-CAMPOS_KEEPASSXC = ["Group", "Title", "Username", "Password", "URL", "Notes"]
+                 "Creado", "Modificado", "TOTP"]
+CAMPOS_KEEPASSXC = ["Group", "Title", "Username", "Password", "URL", "Notes", "TOTP"]
 
 
 def _ahora() -> str:
@@ -76,6 +77,7 @@ class Entrada:
     categoria: str = ""
     notas: str = ""
     favorito: bool = False
+    totp: str = ""   # clave o enlace otpauth://, como se pegó
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     creado: str = field(default_factory=_ahora)
     modificado: str = field(default_factory=_ahora)
@@ -89,6 +91,7 @@ class Entrada:
         entrada = cls(**limpio)
         entrada.extra = {k: v for k, v in datos.items() if k not in conocidos}
         entrada.favorito = bool(entrada.favorito)
+        entrada.totp = str(entrada.totp or "")
         if not isinstance(entrada.historial, list):
             entrada.historial = []
         return entrada
@@ -129,10 +132,11 @@ class Boveda:
     def crear(cls, ruta: Path, contrasena: str) -> "Boveda":
         ruta = Path(ruta)
         if ruta.exists():
-            raise ErrorBoveda(f"Ya existe una bóveda en {ruta}")
+            raise ErrorBoveda(L("Ya existe una bóveda en ", "There is already a vault in ") + str(ruta))
         if ruta_respaldo(ruta).exists():
             # Crear otra encima acabaría sobrescribiendo el respaldo.
-            raise ErrorBoveda(f"Hay un respaldo de otra bóveda en {ruta_respaldo(ruta)}")
+            raise ErrorBoveda(L("Hay un respaldo de otra bóveda en ",
+                                "There is a backup of another vault in ") + str(ruta_respaldo(ruta)))
         boveda = cls(ruta, contrasena)
         boveda.guardar()
         return boveda
@@ -149,7 +153,8 @@ class Boveda:
             principal = exc
         except OSError as exc:
             # Un fallo de lectura no prueba que el archivo esté dañado: no se toca.
-            raise ErrorBoveda(f"No se pudo leer la bóveda: {exc}") from exc
+            raise ErrorBoveda(L("No se pudo leer la bóveda: ",
+                                "Could not read the vault: ") + str(exc)) from exc
 
         respaldo = ruta_respaldo(ruta)
         try:
@@ -157,7 +162,8 @@ class Boveda:
         except ContrasenaIncorrecta:
             raise
         except (BovedaCorrupta, OSError):
-            raise ErrorBoveda(f"No se pudo leer la bóveda: {principal}") from principal
+            raise ErrorBoveda(L("No se pudo leer la bóveda: ",
+                                "Could not read the vault: ") + str(principal)) from principal
 
         boveda = cls(ruta, contrasena, datos, kdf)
         if ruta.exists():
@@ -166,7 +172,8 @@ class Boveda:
             try:
                 os.replace(ruta, f"{ruta}.danada-{marca}")
             except OSError as exc:
-                raise ErrorBoveda(f"No se pudo apartar la bóveda dañada: {exc}") from exc
+                raise ErrorBoveda(L("No se pudo apartar la bóveda dañada: ",
+                                    "Could not set the damaged vault aside: ") + str(exc)) from exc
         boveda.guardar()
         boveda.recuperada = True
         return boveda
@@ -188,7 +195,7 @@ class Boveda:
     def _exigir_abierta(self) -> None:
         # Guardar cerrada escribiría una bóveda vacía encima de la buena.
         if self.cerrada:
-            raise ErrorBoveda("La bóveda está bloqueada")
+            raise ErrorBoveda(L("La bóveda está bloqueada", "The vault is locked"))
 
     def guardar(self) -> None:
         self._exigir_abierta()
@@ -203,7 +210,8 @@ class Boveda:
         try:
             crypto.escribir_atomico(self.ruta, contenido)
         except OSError as exc:
-            raise ErrorBoveda(f"No se pudo guardar la bóveda: {exc}") from exc
+            raise ErrorBoveda(L("No se pudo guardar la bóveda: ",
+                                "Could not save the vault: ") + str(exc)) from exc
 
     def carpeta_copias(self) -> Path:
         return self.ruta.parent / CARPETA_COPIAS
@@ -273,7 +281,7 @@ class Boveda:
     def actualizar(self, id_entrada: str, **campos) -> Entrada:
         entrada = self.obtener(id_entrada)
         if entrada is None:
-            raise ErrorBoveda("La entrada ya no existe.")
+            raise ErrorBoveda(L("La entrada ya no existe.", "The account no longer exists."))
 
         nueva_pass = campos.get("contrasena")
         with self._cambio():
@@ -314,7 +322,7 @@ class Boveda:
             return None
         copia = Entrada.desde_dict(original.como_dict())
         copia.id = uuid.uuid4().hex
-        copia.sitio = f"{original.sitio} (copia)"
+        copia.sitio = f"{original.sitio} " + L("(copia)", "(copy)")
         copia.historial = []
         return self.agregar(copia)
 
@@ -356,8 +364,9 @@ class Boveda:
     # --------------------------------------------------------------- importación
     def _agregar_lote(self, filas: list[dict], omitir_duplicados: bool = True) -> tuple[int, int]:
         """Agrega varias entradas de una sola vez. Devuelve (agregadas, omitidas)."""
-        existentes = {(e.sitio.lower(), e.usuario.lower(), e.contrasena)
+        existentes = {(e.sitio.lower(), e.usuario.lower(), e.contrasena): e
                       for e in self.entradas}
+        sin_codigo: list[tuple[Entrada, str]] = []
         nuevas: list[Entrada] = []
         omitidas = 0
 
@@ -369,6 +378,7 @@ class Boveda:
                 url=_texto(fila.get("url")),
                 categoria=_texto(fila.get("categoria")),
                 notas=str(fila.get("notas") or ""),
+                totp=_texto(fila.get("totp")),
             )
             if not entrada.sitio:   # Firefox y Zen exportan sin nombre
                 entrada.sitio = _dominio(entrada.url)
@@ -377,14 +387,20 @@ class Boveda:
                 continue
             clave = (entrada.sitio.lower(), entrada.usuario.lower(), entrada.contrasena)
             if omitir_duplicados and clave in existentes:
+                # Descartarla sin más perdería una clave TOTP que aquí falta.
+                if entrada.totp and not existentes[clave].totp:
+                    sin_codigo.append((existentes[clave], entrada.totp))
                 omitidas += 1
                 continue
-            existentes.add(clave)
+            existentes.setdefault(clave, entrada)
             nuevas.append(entrada)
 
-        if nuevas:
+        if nuevas or sin_codigo:
             with self._cambio():
                 self.entradas.extend(nuevas)
+                for entrada, clave_totp in sin_codigo:
+                    entrada.totp = clave_totp
+                    entrada.modificado = _ahora()
         return len(nuevas), omitidas
 
     def importar_texto(self, texto: str, separador: str = ",",
@@ -493,9 +509,9 @@ class Boveda:
                          _sanitizar_formula(e.url),
                          _sanitizar_formula(e.categoria),
                          _sanitizar_formula(e.notas),
-                         e.creado, e.modificado])
+                         e.creado, e.modificado, _sanitizar_formula(e.totp)])
 
-        for columna, ancho in zip("ABCDEFGH", (28, 32, 26, 30, 18, 40, 20, 20)):
+        for columna, ancho in zip("ABCDEFGHI", (28, 32, 26, 30, 18, 40, 20, 20, 40)):
             hoja.column_dimensions[columna].width = ancho
         hoja.freeze_panes = "A2"
 
@@ -508,7 +524,7 @@ class Boveda:
         filas = [[_sanitizar_formula(e.sitio), _sanitizar_formula(e.usuario),
                   _sanitizar_formula(e.contrasena), _sanitizar_formula(e.url),
                   _sanitizar_formula(e.categoria), _sanitizar_formula(e.notas),
-                  e.creado, e.modificado] for e in self._por_sitio()]
+                  e.creado, e.modificado, _sanitizar_formula(e.totp)] for e in self._por_sitio()]
         _escribir_csv(ruta, CAMPOS_EXPORT, filas, "utf-8-sig")
         return len(filas)
 
@@ -518,7 +534,7 @@ class Boveda:
         Aquí no se neutralizan fórmulas: el archivo lo lee KeePassXC y no una
         hoja de cálculo, y el apóstrofo quedaría dentro de la contraseña.
         """
-        filas = [[e.categoria, e.sitio, e.usuario, e.contrasena, e.url, e.notas]
+        filas = [[e.categoria, e.sitio, e.usuario, e.contrasena, e.url, e.notas, e.totp]
                  for e in self._por_sitio()]
         _escribir_csv(ruta, CAMPOS_KEEPASSXC, filas, "utf-8")
         return len(filas)
@@ -540,6 +556,7 @@ ALIAS_COLUMNAS = {
                   "group", "type", "tipo"),
     "notas": ("notas", "nota", "note", "notes", "comentario", "comments",
               "observaciones"),
+    "totp": ("totp", "otp", "otpauth", "2fa", "login_totp"),
 }
 
 

@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, QMimeData, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from .. import config, i18n
+from .. import config, i18n, totp
 from ..boveda import (Boveda, BovedaCorrupta, ContrasenaIncorrecta, Entrada, ErrorBoveda,
                       buscar_excel_para_migrar, ruta_respaldo)
 from . import comun, dialogos, sistema
@@ -199,7 +199,7 @@ class Controlador(QObject):
             self._pedir_acceso("buscar")
             return
         if self.busqueda is None:
-            self.busqueda = Busqueda(self.boveda, self.copiar)
+            self.busqueda = Busqueda(self.boveda, self.copiar, self.copiar_totp)
             self.busqueda.finished.connect(self._tras_buscar)
         self.busqueda.show()
         self.busqueda.raise_()
@@ -326,10 +326,25 @@ class Controlador(QObject):
         segundos = int(self.prefs.get("segundos_portapapeles", 30))
         if segundos > 0:
             self.reloj_portapapeles.start(segundos * 1000)
-            self.aviso(L(f"{etiqueta} copiada. Se borrará del portapapeles en {segundos}s.",
-                         f"{etiqueta} copied. The clipboard will be cleared in {segundos}s."))
+            self.aviso(L(f"Copiado: {etiqueta}. Se borrará del portapapeles en {segundos}s.",
+                         f"Copied: {etiqueta}. The clipboard will be cleared in {segundos}s."))
         else:
-            self.aviso(L(f"{etiqueta} copiada al portapapeles.", f"{etiqueta} copied to the clipboard."))
+            self.aviso(L(f"Copiado al portapapeles: {etiqueta}.", f"Copied to the clipboard: {etiqueta}."))
+
+    def copiar_totp(self, entrada: Entrada) -> bool:
+        """Copies the current code; False when the account has no usable key."""
+        rotulo = L("Código", "Code")
+        if not entrada.totp:
+            self.aviso(L("Esta cuenta no tiene código de verificación.",
+                         "This account has no verification code."))
+            return False
+        try:
+            clave = totp.leer(entrada.totp)
+        except totp.ErrorTotp as exc:
+            self.aviso(str(exc))
+            return False
+        self.copiar(clave.codigo(), f"{rotulo} ({clave.restan()} s)")
+        return True
 
     def limpiar_portapapeles(self) -> None:
         self.reloj_portapapeles.stop()
@@ -431,15 +446,21 @@ class Controlador(QObject):
                 sistema.arrancar_solo(arranque)
             except OSError as exc:
                 mensaje(self.ventana, str(exc), QMessageBox.Warning)
-        cambio_idioma = nuevos["idioma"] != self.prefs.get("idioma")
+        idioma = nuevos.pop("idioma")
         self.prefs.update(nuevos)
         config.guardar_preferencias(self.prefs)
         comun.aplicar_tema(nuevos["aspecto"])
-        if cambio_idioma:
-            i18n.set_idioma(nuevos["idioma"])
-            self._rehacer_ventana()
-            self._pintar_bandeja()
+        self.cambiar_idioma(idioma)
         self.aviso(i18n.t("success"))
+
+    def cambiar_idioma(self, idioma: str) -> None:
+        if idioma == self.prefs.get("idioma"):
+            return
+        self.prefs["idioma"] = idioma
+        config.guardar_preferencias(self.prefs)
+        i18n.set_idioma(idioma)
+        self._rehacer_ventana()
+        self._pintar_bandeja()
 
     def _rehacer_ventana(self) -> None:
         vieja = self.ventana
@@ -519,6 +540,7 @@ class Controlador(QObject):
                  ("Ctrl + E", "Editar la cuenta seleccionada", "Edit the selected account"),
                  ("Ctrl + C", "Copiar contraseña", "Copy password"),
                  ("Ctrl + U", "Copiar usuario", "Copy username"),
+                 ("Ctrl + T", "Copiar código de verificación", "Copy verification code"),
                  ("Ctrl + F", "Ir al buscador", "Go to search"),
                  ("Ctrl + G", "Generador de contraseñas", "Password generator"),
                  ("Ctrl + L", "Bloquear la bóveda", "Lock the vault"),

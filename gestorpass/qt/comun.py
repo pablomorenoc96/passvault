@@ -6,15 +6,11 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QToolButton, QWidget)
 
-from .. import config, i18n
+from .. import config
+from ..i18n import L
 
 # Meaning colors; everything else comes from the system palette.
 PELIGRO, AVISO, EXITO = "#e5484d", "#c98a0c", "#3fa45b"
-
-
-def L(es: str, en: str) -> str:
-    """Short interface texts that are used only once."""
-    return es if i18n.get_idioma() == "es" else en
 
 
 def abierto(ventana: QDialog) -> int:

@@ -7,6 +7,8 @@ from __future__ import annotations
 import math
 import secrets
 
+from .i18n import L
+
 MAYUSCULAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 MINUSCULAS = "abcdefghijklmnopqrstuvwxyz"
 NUMEROS = "0123456789"
@@ -48,11 +50,13 @@ def generar(longitud: int = 20, mayusculas: bool = True, minusculas: bool = True
     grupos = _conjuntos(mayusculas, minusculas, numeros, simbolos, sin_ambiguos)
 
     if not grupos:
-        raise ErrorGenerador("Selecciona al menos un tipo de caracter.")
+        raise ErrorGenerador(L("Selecciona al menos un tipo de caracter.",
+                               "Choose at least one kind of character."))
     if int(longitud) < len(grupos):
         raise ErrorGenerador(
-            f"La longitud debe ser de al menos {len(grupos)} para incluir todos "
-            "los tipos seleccionados."
+            L(f"La longitud debe ser de al menos {len(grupos)} para incluir todos "
+              "los tipos seleccionados.",
+              f"The length must be at least {len(grupos)} to include every selected kind.")
         )
     longitud = max(LONGITUD_MINIMA, min(LONGITUD_MAXIMA, int(longitud)))
 
@@ -112,7 +116,7 @@ def generar_desde_palabra(
     """
     palabra_limpia = palabra.strip()
     if not palabra_limpia:
-        raise ErrorGenerador("Ingresa al menos una palabra base.")
+        raise ErrorGenerador(L("Ingresa al menos una palabra base.", "Enter at least one base word."))
 
     resultado = []
     for c in palabra_limpia:

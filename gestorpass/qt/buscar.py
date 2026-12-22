@@ -13,12 +13,16 @@ FLECHAS = {Qt.Key_Up, Qt.Key_Down, Qt.Key_PageUp, Qt.Key_PageDown}
 
 
 class Busqueda(QDialog):
-    """Never shows a password. ``al_copiar(text, label)`` does the copying."""
+    """Never shows a password. ``al_copiar(text, label)`` does the copying.
 
-    def __init__(self, boveda, al_copiar):
+    ``al_copiar_totp(entry)`` copies the current code and says whether it could.
+    """
+
+    def __init__(self, boveda, al_copiar, al_copiar_totp):
         super().__init__(None, Qt.Dialog | Qt.FramelessWindowHint)
         self.boveda = boveda
         self.al_copiar = al_copiar
+        self.al_copiar_totp = al_copiar_totp
         self._tuvo_foco = False
         self.setWindowTitle(L("Búsqueda rápida", "Quick search"))
         self.setModal(True)   # usable even while a form of the main window is open
@@ -49,6 +53,7 @@ class Busqueda(QDialog):
         self.lista.header().setStretchLastSection(False)
         for columna in (0, 1):
             self.lista.header().setSectionResizeMode(columna, QHeaderView.Stretch)
+        self.lista.currentItemChanged.connect(lambda *_: self._pintar_pie())
         self.lista.itemClicked.connect(lambda *_: self.copiar())
         caja.addWidget(self.lista, 1)
 
@@ -65,14 +70,30 @@ class Busqueda(QDialog):
             self.lista.addTopLevelItem(fila)
         if encontradas:
             self.lista.setCurrentItem(self.lista.topLevelItem(0))
-            self.pie.setText(L("Enter: contraseña  ·  Mayús+Enter: usuario  ·  Esc: cerrar",
-                               "Enter: password  ·  Shift+Enter: username  ·  Esc: close"))
         else:
             self.pie.setText(L("Ninguna cuenta coincide.", "No account matches."))
 
-    def copiar(self, usuario: bool = False) -> None:
+    def _elegida(self):
         fila = self.lista.currentItem()
-        entrada = self.boveda.obtener(fila.data(0, Qt.UserRole)) if fila else None
+        return self.boveda.obtener(fila.data(0, Qt.UserRole)) if fila else None
+
+    def _pintar_pie(self) -> None:
+        entrada = self._elegida()
+        if entrada:
+            codigo = L("  ·  Ctrl+Enter: código", "  ·  Ctrl+Enter: code") if entrada.totp else ""
+            self.pie.setText(L(f"Enter: contraseña  ·  Mayús+Enter: usuario{codigo}  ·  Esc: cerrar",
+                               f"Enter: password  ·  Shift+Enter: username{codigo}  ·  Esc: close"))
+
+    def copiar_codigo(self) -> None:
+        entrada = self._elegida()
+        if entrada and self.al_copiar_totp(entrada):
+            self.accept()
+        elif entrada:
+            self.pie.setText(L("Esta cuenta no tiene un código que copiar.",
+                               "This account has no code to copy."))
+
+    def copiar(self, usuario: bool = False) -> None:
+        entrada = self._elegida()
         if entrada is None:
             return
         valor = entrada.usuario if usuario else entrada.contrasena
@@ -89,7 +110,10 @@ class Busqueda(QDialog):
                 self.lista.keyPressEvent(evento)
                 return True
             if evento.key() in (Qt.Key_Return, Qt.Key_Enter):
-                self.copiar(usuario=bool(evento.modifiers() & Qt.ShiftModifier))
+                if evento.modifiers() & Qt.ControlModifier:
+                    self.copiar_codigo()
+                else:
+                    self.copiar(usuario=bool(evento.modifiers() & Qt.ShiftModifier))
                 return True
         return False
 

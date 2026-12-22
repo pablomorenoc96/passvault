@@ -1,17 +1,17 @@
 """Secondary windows. Each leaves what the user chose in ``self.datos``."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-                               QPlainTextEdit, QPushButton, QRadioButton, QSlider, QSpinBox,
+                               QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QSlider, QSpinBox,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import categorias, fortaleza, generador, i18n
+from .. import categorias, fortaleza, generador, i18n, totp
 from ..auditoria import analizar
 from .comun import (AVISO, EXITO, PELIGRO, BarraFortaleza, CampoContrasena, L, abierto,
-                    boton_icono, colorear, mono, seccion, tenue, titulo)
+                    boton_icono, colorear, mono, preguntar, seccion, tenue, titulo)
 
 
 class Dialogo(QDialog):
@@ -84,6 +84,18 @@ class DialogoEntrada(Dialogo):
         self.lbl_fuerza = tenue(ajustar=True)
         caja.addWidget(self.lbl_fuerza)
         self.url = campo(i18n.t("entry_url_label"), QLineEdit(valor("url")))
+        self.totp_previo = valor("totp")
+        self.campo_totp = campo(i18n.t("entry_totp_label"), CampoContrasena(self.totp_previo))
+        self.campo_totp.entrada.setPlaceholderText(
+            L("Opcional: pega la clave o el enlace otpauth:// del sitio",
+              "Optional: paste the key or the otpauth:// link from the site"))
+        self.campo_totp.setToolTip(L(
+            "Quien abra tu bóveda tendrá la contraseña y también este código. Para tu correo\n"
+            "principal y tu banco es más seguro dejarlo en el teléfono.",
+            "Whoever opens your vault gets the password and this code too. For your main email\n"
+            "and your bank it is safer to keep it on the phone."))
+        self.lbl_totp = tenue(ajustar=True)
+        caja.addWidget(self.lbl_totp)
         self.categoria = QComboBox()
         self.categoria.setEditable(True)
         self.categoria.addItems(lista_categorias)
@@ -114,7 +126,27 @@ class DialogoEntrada(Dialogo):
 
         self.campo_pass.entrada.textChanged.connect(lambda _t: self._medir())
         self._medir()
+        self.campo_totp.entrada.textChanged.connect(lambda _t: self._ver_codigo())
+        self.reloj_totp = QTimer(self, interval=1000, timeout=self._ver_codigo)
+        self.reloj_totp.start()
+        self._ver_codigo()
         self.sitio.setFocus()
+
+    def _ver_codigo(self) -> None:
+        """The current code, to compare it with the phone before saving."""
+        texto = self.campo_totp.entrada.text().strip()
+        self.lbl_totp.setVisible(bool(texto))
+        if not texto:
+            return
+        try:
+            clave = totp.leer(texto)
+        except totp.ErrorTotp as exc:
+            self.lbl_totp.setText(str(exc))
+            colorear(self.lbl_totp, PELIGRO)
+            return
+        self.lbl_totp.setText(L("Código ahora: ", "Code now: ") + totp.agrupado(clave.codigo())
+                              + f"  ·  {clave.restan()} s")
+        colorear(self.lbl_totp, "")
 
     def _medir(self) -> None:
         contrasena = self.campo_pass.entrada.text()
@@ -142,13 +174,30 @@ class DialogoEntrada(Dialogo):
             self.lbl_error.setText(L("El sitio es obligatorio.", "The site is required."))
             self.sitio.setFocus()
             return
+        clave_totp = self.campo_totp.entrada.text().strip()
+        if clave_totp != self.totp_previo:
+            try:
+                if clave_totp:
+                    totp.leer(clave_totp)
+            except totp.ErrorTotp as exc:
+                self.lbl_error.setText(str(exc))
+                self.campo_totp.entrada.setFocus()
+                return
+            if self.totp_previo and not preguntar(self, L(
+                    "Vas a cambiar o quitar la clave de los códigos de esta cuenta.\n\n"
+                    "Si el sitio sigue usando la anterior, podrías quedarte sin entrar. ¿Continuar?",
+                    "You are about to change or remove the code key of this account.\n\n"
+                    "If the site still uses the old one, you could be locked out. Continue?"),
+                    icono=QMessageBox.Warning):
+                return
         self.listo({"sitio": sitio,
                     "usuario": self.usuario.text().strip(),
                     "contrasena": self.campo_pass.entrada.text(),
                     "url": self.url.text().strip(),
                     "categoria": self.categoria.currentText().strip(),
                     "notas": self.notas.toPlainText().strip(),
-                    "favorito": self.favorito.isChecked()})
+                    "favorito": self.favorito.isChecked(),
+                    "totp": clave_totp})
 
 
 # -------------------------------------------------------------------- generator
@@ -484,7 +533,7 @@ class DialogoAjustes(Dialogo):
 
         caja.addWidget(seccion(i18n.t("settings_lang_label")))
         self.idioma = QComboBox()
-        for codigo, nombre in (("auto", "auto"), ("en", "English"), ("es", "Español")):
+        for codigo, nombre in (("auto", L("Automático (el del equipo)", "Automatic (this computer's)")), ("en", "English"), ("es", "Español")):
             self.idioma.addItem(nombre, codigo)
         self.idioma.setCurrentIndex(max(0, self.idioma.findData(prefs.get("idioma", "auto"))))
         caja.addWidget(self.idioma)

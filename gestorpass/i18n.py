@@ -66,6 +66,8 @@ TEXTS: dict[str, dict[str, str]] = {
         # Menú contextual (clic derecho)
         "ctx_copy_pass": "Copiar contraseña",
         "ctx_copy_user": "Copiar usuario",
+        "ctx_copy_totp": "Copiar código",
+        "entry_totp_label": "CÓDIGO DE VERIFICACIÓN",
         "ctx_open_url": "Abrir sitio web",
         "ctx_edit": "Editar",
         "ctx_duplicate": "Duplicar",
@@ -250,6 +252,8 @@ TEXTS: dict[str, dict[str, str]] = {
         # Context Menu
         "ctx_copy_pass": "Copy password",
         "ctx_copy_user": "Copy username",
+        "ctx_copy_totp": "Copy code",
+        "entry_totp_label": "VERIFICATION CODE",
         "ctx_open_url": "Open website",
         "ctx_edit": "Edit",
         "ctx_duplicate": "Duplicate",
@@ -411,6 +415,11 @@ def set_idioma(idioma: str) -> None:
 def get_idioma() -> str:
     """Devuelve el código del idioma activo ('es' o 'en')."""
     return _IDIOMA_ACTUAL
+
+
+def L(es: str, en: str) -> str:
+    """Textos cortos que solo se usan una vez."""
+    return es if _IDIOMA_ACTUAL == "es" else en
 
 
 def t(clave: str, **kwargs) -> str:

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.0] - 2026-12-22
+
+### Added
+- **Verification codes (TOTP):** Paste the key or the `otpauth://` link a site gives you and PassVault shows the 6-digit code with its countdown. `Ctrl + T` copies it, or `Ctrl + Enter` in the quick search. It follows RFC 6238 with the standard library only: 6 to 8 digits, any period, SHA-1, SHA-256 and SHA-512.
+- **Language menu:** "Idioma / Language" in the menu bar switches between Spanish and English with one click.
+- The key is included when exporting to CSV, Excel and KeePassXC, and read back when importing.
+
+### Changed
+- Changing or removing the key of an account asks for confirmation.
+- Importing an account that already exists fills in its key if it had none.
+
+### Fixed
+- Password advice and vault error messages were always in Spanish; they now follow the chosen language.
+
+### Upgrade note
+- Versions 2.2 to 3.1 keep the codes when they save the vault, but do not show them. **Versions 2.1 and older delete them.** Update every computer that opens the same vault before adding the first code.
+
+---
+
 ## [3.1.0] - 2026-12-22
 
 ### Added

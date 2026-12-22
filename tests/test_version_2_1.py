@@ -180,7 +180,7 @@ def test_exportar_para_keepassxc_no_altera_contrasenas(tmp_path):
     with open(tmp_path / "k.csv", encoding="utf-8", newline="") as fh:
         filas = list(csv.DictReader(fh))
     assert filas == [{"Group": "", "Title": "S", "Username": "+u", "Password": '=1,"a"',
-                      "URL": "", "Notes": "dos\nlíneas"}]
+                      "URL": "", "Notes": "dos\nlíneas", "TOTP": ""}]
 
 
 # ------------------------------------------------------------------ sistema

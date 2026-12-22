@@ -18,6 +18,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from .i18n import L
+
 try:  # argon2-cffi es la opción preferida (más resistente a GPU/ASIC).
     from argon2.low_level import Type as _Argon2Type
     from argon2.low_level import hash_secret_raw as _argon2_raw
@@ -80,8 +82,10 @@ def _derivar_llave(contrasena: str, sal: bytes, kdf: dict) -> bytes:
     if algoritmo == "argon2id":
         if not HAY_ARGON2:
             raise ErrorBoveda(
-                "Esta bóveda usa Argon2id pero falta el paquete 'argon2-cffi'.\n"
-                "Instálalo con:  pip install argon2-cffi"
+                L("Esta bóveda usa Argon2id pero falta el paquete 'argon2-cffi'.\n"
+                  "Instálalo con:  pip install argon2-cffi",
+                  "This vault uses Argon2id but the 'argon2-cffi' package is missing.\n"
+                  "Install it with:  pip install argon2-cffi")
             )
         return _argon2_raw(
             secret=secreto,
@@ -102,7 +106,7 @@ def _derivar_llave(contrasena: str, sal: bytes, kdf: dict) -> bytes:
             p=int(kdf.get("p", SCRYPT_P)),
         ).derive(secreto)
 
-    raise BovedaCorrupta(f"KDF desconocido: {algoritmo!r}")
+    raise BovedaCorrupta(L("KDF desconocido: ", "Unknown KDF: ") + repr(algoritmo))
 
 
 def _suma(aad: bytes, cifrado: bytes) -> str:
@@ -161,27 +165,33 @@ def descifrar(contenido: bytes, contrasena: str) -> tuple[dict, dict]:
         cabecera = {k: archivo[k] for k in ("formato", "cifrado", "kdf", "sal", "nonce")}
         suma = archivo.get("suma")   # las bóvedas de la 2.0 no la llevan
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise BovedaCorrupta(f"El archivo de bóveda no es válido: {exc}") from exc
+        raise BovedaCorrupta(L("El archivo de bóveda no es válido: ",
+                               "The vault file is not valid: ") + str(exc)) from exc
 
     formato = cabecera["formato"]
     if isinstance(formato, int) and formato > FORMATO_VERSION:
-        raise FormatoMasNuevo("Esta bóveda la guardó una versión más nueva de PassVault. "
-                              "Actualiza el programa para abrirla.")
+        raise FormatoMasNuevo(L("Esta bóveda la guardó una versión más nueva de PassVault. "
+                                "Actualiza el programa para abrirla.",
+                                "This vault was saved by a newer version of PassVault. "
+                                "Update the program to open it."))
 
     aad = json.dumps(cabecera, sort_keys=True, separators=(",", ":")).encode("utf-8")
     if suma is not None and suma != _suma(aad, cifrado):
-        raise BovedaCorrupta("El archivo de bóveda está dañado: la suma no coincide.")
+        raise BovedaCorrupta(L("El archivo de bóveda está dañado: la suma no coincide.",
+                               "The vault file is damaged: the checksum does not match."))
 
     llave = _derivar_llave(contrasena, sal, kdf)
     try:
         payload = AESGCM(llave).decrypt(nonce, cifrado, aad)
     except InvalidTag as exc:
-        raise ContrasenaIncorrecta("Contraseña maestra incorrecta.") from exc
+        raise ContrasenaIncorrecta(L("Contraseña maestra incorrecta.",
+                                     "Wrong master password.")) from exc
 
     try:
         return json.loads(payload.decode("utf-8")), kdf
     except ValueError as exc:  # pragma: no cover - solo si el JSON interno se dana
-        raise BovedaCorrupta(f"Contenido descifrado ilegible: {exc}") from exc
+        raise BovedaCorrupta(L("Contenido descifrado ilegible: ",
+                               "The decrypted content cannot be read: ") + str(exc)) from exc
 
 
 def escribir_privado(destino, contenido: bytes) -> None:

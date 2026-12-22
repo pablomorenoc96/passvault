@@ -27,6 +27,7 @@ Construí PassVault como un proyecto personal porque quería una forma sencilla 
 - **Generador de contraseñas:** Utiliza el módulo `secrets` de Python (CSPRNG del sistema operativo). Calcula la entropía de Shannon en bits y estima tiempos de descifrado por fuerza bruta.
 - **Ordenar por categorías:** propone una categoría para cada cuenta según su dirección y nombre, y permite cambiar muchas a la vez.
 - **Bandeja y búsqueda rápida:** se queda en la bandeja del sistema y se bloquea con la pantalla (Linux). `passvault --buscar` encuentra una cuenta y copia su contraseña con Enter.
+- **Códigos de verificación:** muestra los códigos de 6 dígitos (TOTP) de las cuentas a las que se los agregues. Tenerlos junto a la contraseña es cómodo, pero quien abra la bóveda tendrá los dos; deja en el teléfono los de tu correo principal y tu banco.
 - **Herramienta de auditoría:** Analiza la bóveda local en busca de contraseñas reutilizadas en varios sitios, credenciales débiles (<60 bits de entropía) y entradas vacías.
 - **Localización:** Interfaz bilingüe nativa (Español e Inglés) con autodetección del idioma del sistema y selector manual en Ajustes.
 
@@ -95,6 +96,7 @@ En Linux, los tres están en `~/.local/share/GestorPasswords/` (o en `$XDG_DATA_
 - `Ctrl + E`: Editar cuenta seleccionada
 - `Ctrl + C`: Copiar contraseña
 - `Ctrl + U`: Copiar usuario
+- `Ctrl + T`: Copiar código de verificación
 - `Ctrl + F`: Buscar en la lista
 - `Ctrl + G`: Generador de contraseñas
 - `Ctrl + L`: Bloquear bóveda

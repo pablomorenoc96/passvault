@@ -4,14 +4,14 @@ from __future__ import annotations
 import re
 import webbrowser
 
-from PySide6.QtCore import QItemSelectionModel, Qt, Signal
-from PySide6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtCore import QItemSelectionModel, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from .. import config, fortaleza, i18n
+from .. import config, fortaleza, i18n, totp
 from .comun import (PELIGRO, L, boton_icono, colorear, mono, seccion, tenue, texto_plano, titulo)
 
 OCULTO = "••••••••••"
@@ -72,6 +72,8 @@ class VentanaPrincipal(QMainWindow):
         self.solo_favoritos = False
         self.mostrar_pass = False
         self.seleccion_actual: str | None = None
+        self.totp_visible: totp.Totp | None = None   # the one in the detail panel
+        self.reloj_totp = QTimer(self, interval=500, timeout=self._pintar_codigo)
         self.setWindowTitle(f"{config.APP_NAME} {config.APP_VERSION}")
         self._construir()
         self.refrescar()
@@ -174,13 +176,24 @@ class VentanaPrincipal(QMainWindow):
                app.cambiar_maestra)
         accion(herramientas, L("Ajustes...", "Settings..."), app.abrir_ajustes)
 
+        # In both languages, so that whoever cannot read the current one finds it.
+        idiomas = self.menuBar().addMenu("Idioma / Language")
+        grupo = QActionGroup(self)
+        for codigo, nombre in (("es", "Español"), ("en", "English")):
+            opcion = grupo.addAction(nombre)
+            opcion.setCheckable(True)
+            opcion.setChecked(i18n.get_idioma() == codigo)
+            opcion.triggered.connect(lambda _=False, c=codigo: app.cambiar_idioma(c))
+            idiomas.addAction(opcion)
+
         ayuda = self.menuBar().addMenu(L("Ayuda", "Help"))
         accion(ayuda, L("Atajos de teclado", "Keyboard shortcuts"), app.mostrar_atajos)
         accion(ayuda, L("Acerca de", "About"), app.acerca_de)
 
     def _atajos(self) -> None:
         for tecla, funcion in (("Ctrl+F", self.busqueda.setFocus), ("Ctrl+C", self.copiar_pass),
-                               ("Ctrl+U", self.copiar_usuario), ("Ctrl+E", self.editar_entrada),
+                               ("Ctrl+U", self.copiar_usuario), ("Ctrl+T", self.copiar_totp),
+                               ("Ctrl+E", self.editar_entrada),
                                ("F5", self.refrescar)):
             atajo = QShortcut(QKeySequence(tecla), self)
             atajo.activated.connect(lambda f=funcion: f())
@@ -285,6 +298,8 @@ class VentanaPrincipal(QMainWindow):
     def _pintar_detalle(self) -> None:
         entrada = (self.app.boveda.obtener(self.seleccion_actual)
                    if self.seleccion_actual else None)
+        self.reloj_totp.stop()
+        self.totp_visible = None
         hoja = QWidget()
         caja = QVBoxLayout(hoja)
 
@@ -338,6 +353,28 @@ class VentanaPrincipal(QMainWindow):
             colorear(fuerza, info["color"])
             caja.addWidget(fuerza)
 
+        if entrada.totp:
+            caja.addSpacing(6)
+            caja.addWidget(seccion(i18n.t("entry_totp_label")))
+            self.lbl_codigo = texto_plano(ajustar=True)
+            fila = QHBoxLayout()
+            fila.addWidget(self.lbl_codigo, 1)
+            try:
+                self.totp_visible = totp.leer(entrada.totp)
+            except totp.ErrorTotp as exc:   # imported as it came
+                self.lbl_codigo.setText(str(exc))
+                colorear(self.lbl_codigo, PELIGRO)
+            else:
+                self.lbl_codigo.setFont(mono(self.font().pointSize() + 5))
+                fila.addWidget(boton_icono("📋", i18n.t("ctx_copy_totp") + " (Ctrl+T)",
+                                           self.copiar_totp), 0, Qt.AlignTop)
+            caja.addLayout(fila)
+            if self.totp_visible:
+                self.lbl_restan = tenue()
+                caja.addWidget(self.lbl_restan)
+                self._pintar_codigo()
+                self.reloj_totp.start()
+
         if entrada.url:
             caja.addSpacing(6)
             caja.addWidget(seccion(i18n.t("entry_url_label")))
@@ -363,6 +400,12 @@ class VentanaPrincipal(QMainWindow):
         acciones.addWidget(borrar)
         caja.addLayout(acciones)
         self.panel.setWidget(hoja)
+
+    def _pintar_codigo(self) -> None:
+        if self.totp_visible and (self.isVisible() or not self.lbl_codigo.text()):
+            self.lbl_codigo.setText(totp.agrupado(self.totp_visible.codigo()))
+            self.lbl_restan.setText(L("Cambia en ", "Changes in ")
+                                    + f"{self.totp_visible.restan()} s")
 
     # --------------------------------------------------------------- selection
     def seleccionadas(self) -> list:
@@ -390,6 +433,7 @@ class VentanaPrincipal(QMainWindow):
         menu = QMenu(self)
         for texto, funcion in ((i18n.t("ctx_copy_pass") + "\tCtrl+C", self.copiar_pass),
                                (i18n.t("ctx_copy_user") + "\tCtrl+U", self.copiar_usuario),
+                               (i18n.t("ctx_copy_totp") + "\tCtrl+T", self.copiar_totp),
                                (i18n.t("ctx_open_url"), self.abrir_web), (None, None),
                                (i18n.t("ctx_edit") + "...\tEnter", self.editar_entrada),
                                (i18n.t("ctx_duplicate"), self.duplicar_entrada),
@@ -441,6 +485,11 @@ class VentanaPrincipal(QMainWindow):
         entrada = self._una_seleccionada()
         if entrada:
             self.app.copiar(entrada.usuario, L("Usuario", "Username"))
+
+    def copiar_totp(self) -> None:
+        entrada = self._una_seleccionada()
+        if entrada:
+            self.app.copiar_totp(entrada)
 
     def abrir_web(self) -> None:
         entrada = self._una_seleccionada()
