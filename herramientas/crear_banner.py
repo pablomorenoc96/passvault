@@ -128,7 +128,7 @@ def generar_banner():
     )
 
     # 3. Subtítulo conciso y claro
-    subtitulo = "Lightweight local credential manager built with Python and Tkinter."
+    subtitulo = "Lightweight local credential manager built with Python and Qt."
     draw.text((x_texto, 212), subtitulo, font=fuente_sub, fill=(148, 163, 184, 255))
 
     # 4. Ficha de especificaciones técnicas (badges unificados en paleta slate oscura)

@@ -2,7 +2,7 @@
 
 ![PassVault Banner](assets/banner.png)
 
-A lightweight, offline desktop password manager for Windows and Linux written in Python and Tkinter.
+A lightweight, offline desktop password manager for Windows and Linux written in Python with a Qt (PySide6) window.
 
 PassVault stores your credentials in a locally encrypted database using AES-256-GCM and Argon2id. It runs completely offline, with no network sockets, no background telemetry, and no account subscriptions.
 
@@ -15,7 +15,7 @@ PassVault stores your credentials in a locally encrypted database using AES-256-
 I built PassVault as a personal project because I wanted a simple, reliable way to manage credentials on Windows without two common trade-offs:
 
 1. **Cloud dependency:** Many modern password managers require creating a remote account and syncing data to external servers. If you just want a personal, local database that never leaves your machine, cloud-first tools are overkill.
-2. **Heavy memory footprint:** Most desktop clients today are wrapped in Electron and consume 300–600 MB of RAM just to display a list of strings. PassVault is built with native Python + Tkinter; it starts in under half a second and sits at around 25 MB of RAM.
+2. **Heavy memory footprint:** Most desktop clients today are wrapped in Electron and consume 300–600 MB of RAM just to display a list of strings. PassVault is built with Python and Qt widgets, with no embedded browser; it opens in about a second and sits at around 50 MB of RAM (measured on Linux).
 
 ---
 
@@ -56,7 +56,7 @@ pip install -r requirements.txt
 python gestor_passwords.py
 ```
 
-Or double-click `Iniciar Gestor.bat` on Windows. On Linux, `./iniciar_gestor.sh` creates the environment and installs the libraries the first time; it needs Tk (`tk` on Arch, `python3-tk` and `python3-venv` on Debian and Ubuntu).
+Or double-click `Iniciar Gestor.bat` on Windows. On Linux, `./iniciar_gestor.sh` creates the environment and installs the libraries the first time; it needs `python3-venv` on Debian and Ubuntu. If the system already has PySide6 (`pyside6` on Arch), that one is used and the window follows the desktop theme.
 
 ### Standalone Executable
 

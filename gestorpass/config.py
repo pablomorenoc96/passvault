@@ -7,15 +7,14 @@ import sys
 from pathlib import Path
 
 APP_NAME = "PassVault"
-APP_VERSION = "2.2.0"
+APP_VERSION = "3.0.0"
 VAULT_FILENAME = "vault.dat"
 PREFS_FILENAME = "preferencias.json"
 
 # Valores por defecto de las preferencias del usuario.
 DEFAULTS = {
     "idioma": "auto",              # "auto" | "en" | "es"
-    "tema": "oscuro",              # "oscuro" | "claro"
-    "aspecto": "sistema",          # Qt: "sistema" | "oscuro" | "claro"
+    "aspecto": "sistema",          # "sistema" | "oscuro" | "claro"
     "minutos_autobloqueo": 5,      # 0 = desactivado
     "segundos_portapapeles": 30,   # 0 = no limpiar
     "gen_longitud": 20,
@@ -26,7 +25,6 @@ DEFAULTS = {
     "gen_sin_ambiguos": False,
     "ancho_ventana": 1180,
     "alto_ventana": 720,
-    "geometria_escalada": False,
 }
 
 

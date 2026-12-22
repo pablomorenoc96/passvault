@@ -7,12 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [3.0.0] - 2026-12-22
+
+The window was rewritten in Qt (PySide6). The vault format did not change: 2.2 vaults open as they are.
 
 ### Added
-- New Qt (PySide6) interface in `gestorpass/qt`, at feature parity with the Tk one. Trial only:
-  run it with `python -m gestorpass.qt`. The released program still uses Tk.
-- Theme can follow the desktop.
+- The theme can follow the desktop, which is now the default. Dark and light can still be forced.
+- Menus, dialogs and messages that were only in Spanish are now translated to English.
+- Hovering a truncated site, username or review detail shows the full text.
+- The release workflow checks that the Windows executable opens (`--comprobar`).
+
+### Changed
+- `PySide6-Essentials` replaces Tk as a dependency. Memory use goes from about 25 MB to about 50 MB.
+- Bulk import shows its example as a hint instead of as text that could be imported by mistake.
+- File dialogs are hidden when the vault locks, and nothing is exported while it is locked.
+
+### Removed
+- The Tk interface.
 
 ---
 

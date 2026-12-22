@@ -5,7 +5,6 @@ import os
 
 import pytest
 
-pytest.importorskip("PySide6.QtWidgets")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
@@ -415,3 +414,10 @@ def test_el_tema_cambia_los_colores_y_vuelve(qt):
     assert qt.palette().window().color().lightness() < 50
     comun.aplicar_tema("sistema")
     assert qt.palette().window().color() == del_sistema
+
+
+def test_comprobar_no_toca_los_datos(qt, monkeypatch):
+    def prohibido():
+        raise AssertionError("no debe buscar la bóveda")
+    monkeypatch.setattr(config, "directorio_datos", prohibido)
+    assert qtapp.comprobar(qt) == 0

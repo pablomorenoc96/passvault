@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from gestorpass import app, config, crypto, i18n
+from gestorpass import config, crypto, i18n
 from gestorpass.boveda import Boveda, ContrasenaIncorrecta, Entrada, ErrorBoveda, _dominio
 
 CLAVE = "ClaveDePrueba123!"
@@ -208,30 +208,3 @@ def test_idioma_desde_el_entorno(monkeypatch, lang, idioma):
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv("LANG", lang)
     assert i18n.detectar_idioma_sistema() == idioma
-
-
-# ------------------------------------------------------------------ bloqueo
-@pytest.mark.parametrize("quieto, sin_revisar, minutos, bloquea", [
-    (10, 2, 5, False),
-    (301, 2, 5, True),
-    (30, 25, 5, True),       # el equipo estuvo suspendido
-    (9999, 9999, 0, False),  # bloqueo automático apagado
-])
-def test_bloqueo_automatico(monkeypatch, quieto, sin_revisar, minutos, bloquea):
-    class Falsa:
-        prefs = {"minutos_autobloqueo": minutos}
-        bloqueada = cerrando = False
-        _ultimo_uso, _ultima_revision = 10000 - quieto, 10000 - sin_revisar
-        bloqueos = 0
-        _vigilar_inactividad = None
-
-        class root:
-            after = staticmethod(lambda *_a: None)
-
-        def bloquear(self, automatico):
-            self.bloqueos += 1
-
-    monkeypatch.setattr(app, "_ahora", lambda: 10000)
-    falsa = Falsa()
-    app.App._vigilar_inactividad(falsa)
-    assert bool(falsa.bloqueos) is bloquea

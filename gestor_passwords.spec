@@ -20,7 +20,7 @@ a = Analysis(
     # La app no usa pandas ni numpy: excluirlos baja el .exe de ~180 MB a ~25 MB.
     excludes=[
         'pandas', 'numpy', 'matplotlib', 'scipy', 'PIL', 'pytest',
-        'setuptools', 'pip', 'tkinter.test', 'test', 'unittest',
+        'setuptools', 'pip', 'tkinter', 'test', 'unittest',
     ],
     noarchive=False,
     optimize=0,

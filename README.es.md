@@ -2,7 +2,7 @@
 
 ![PassVault Banner](assets/banner.png)
 
-Gestor de contraseñas de escritorio para Windows y Linux, ligero y sin conexión a internet, desarrollado en Python y Tkinter.
+Gestor de contraseñas de escritorio para Windows y Linux, ligero y sin conexión a internet, desarrollado en Python con ventana en Qt (PySide6).
 
 PassVault almacena tus credenciales en una base de datos cifrada localmente con AES-256-GCM y derivación de claves Argon2id. Funciona 100% desconectado: sin sockets de red, sin telemetría y sin cuentas ni suscripciones.
 
@@ -15,7 +15,7 @@ PassVault almacena tus credenciales en una base de datos cifrada localmente con 
 Construí PassVault como un proyecto personal porque quería una forma sencilla y confiable de guardar credenciales en Windows sin dos problemas habituales en los programas actuales:
 
 1. **Dependencia de la nube:** Muchos gestores modernos te obligan a crear una cuenta remota y sincronizar datos con servidores externos. Si solo buscas una base de datos local que nunca salga de tu máquina, las soluciones en la nube sobran.
-2. **Consumo excesivo de memoria:** Casi todas las aplicaciones de escritorio hoy en día están montadas sobre Electron y consumen entre 300 y 600 MB de RAM solo para mostrar una lista de textos. PassVault está hecho con Python nativo y Tkinter; arranca en menos de medio segundo y se mantiene en torno a los 25 MB de RAM.
+2. **Consumo excesivo de memoria:** Casi todas las aplicaciones de escritorio hoy en día están montadas sobre Electron y consumen entre 300 y 600 MB de RAM solo para mostrar una lista de textos. PassVault está hecho con Python y Qt, sin navegador incrustado; abre en cerca de un segundo y se mantiene en torno a los 50 MB de RAM (medido en Linux).
 
 ---
 
@@ -56,7 +56,7 @@ pip install -r requirements.txt
 python gestor_passwords.py
 ```
 
-O haciendo doble clic en `Iniciar Gestor.bat` en Windows. En Linux, `./iniciar_gestor.sh` crea el entorno e instala las librerías la primera vez; necesita Tk (`tk` en Arch, `python3-tk` y `python3-venv` en Debian y Ubuntu).
+O haciendo doble clic en `Iniciar Gestor.bat` en Windows. En Linux, `./iniciar_gestor.sh` crea el entorno e instala las librerías la primera vez; necesita `python3-venv` en Debian y Ubuntu. Si el sistema ya trae PySide6 (`pyside6` en Arch), se usa ese y la ventana sigue el tema del escritorio.
 
 ### Ejecutable independiente
 

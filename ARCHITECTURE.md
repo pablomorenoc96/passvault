@@ -11,12 +11,12 @@ PassVault is structured into decoupled modules with a strict unidirectional depe
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    Presentation Layer                       │
-│  gestorpass/ui_principal.py · ui_entrada.py · ui_acceso.py   │
+│ gestorpass/qt/principal.py · dialogos.py · acceso.py        │
 └──────────────────────────────┬──────────────────────────────┘
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
 │                    Application Controller                   │
-│                     gestorpass/app.py                       │
+│                    gestorpass/qt/app.py                     │
 └──────────────┬───────────────────────────────┬──────────────┘
                │                               │
 ┌──────────────▼─────────────┐   ┌─────────────▼──────────────┐
@@ -29,7 +29,7 @@ PassVault is structured into decoupled modules with a strict unidirectional depe
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
 │                    Storage & OS Subsystem                   │
-│   Atomic File I/O · Win32 DPI API · Secrets OS CSPRNG       │
+│        Atomic File I/O · Secrets OS CSPRNG                  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -41,6 +41,8 @@ PassVault is structured into decoupled modules with a strict unidirectional depe
 | `boveda.py` | Data structure (`Entrada`), UUID tracking, CSV/Excel parsing | `openpyxl` |
 | `generador.py` | CSPRNG password generation, Shannon entropy calculation | Python `secrets` |
 | `fortaleza.py` | Brute-force crack time modeling and dictionary penalty checks | Python standard library |
+| `auditoria.py` | Weak, reused and empty password review | None |
+| `qt/` | Window, dialogs, automatic lock and clipboard | `PySide6` |
 | `i18n.py` | Bilingual translation catalog and OS locale detection | `ctypes` (Win32) |
 | `config.py` | Path resolution (`%APPDATA%` vs portable USB) and preferences | Standard library |
 

@@ -433,8 +433,22 @@ def crear_aplicacion(argumentos: list[str]) -> QApplication:
     return qt
 
 
+def comprobar(qt: QApplication) -> int:
+    """For the release build: shows the access window with the bundled libraries.
+
+    It never looks for a vault nor writes anything. 0 means everything loaded.
+    """
+    from ..crypto import HAY_ARGON2
+    acceso = Acceso("abrir")
+    acceso.show()
+    QTimer.singleShot(1500, lambda: qt.exit(0 if acceso.isVisible() and HAY_ARGON2 else 3))
+    return qt.exec()
+
+
 def main() -> None:
     qt = crear_aplicacion(sys.argv)
+    if "--comprobar" in sys.argv:
+        sys.exit(comprobar(qt))
     controlador = Controlador(qt)
     sys.excepthook = controlador.error_inesperado
     if controlador.iniciar():

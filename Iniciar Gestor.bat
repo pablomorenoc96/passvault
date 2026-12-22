@@ -37,7 +37,7 @@ if not errorlevel 1 set "PYW=pythonw.exe"
 if not defined PY goto :sin_python
 
 rem ---- 2. Comprobar las librerias -------------------------------------------
-%PY% -c "import cryptography, argon2, openpyxl" >nul 2>&1
+%PY% -c "import cryptography, argon2, openpyxl, PySide6.QtWidgets" >nul 2>&1
 if not errorlevel 1 goto :arrancar
 
 echo.
@@ -46,7 +46,7 @@ echo.
 %PY% -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto :fallo_pip
 
-%PY% -c "import cryptography, argon2, openpyxl" >nul 2>&1
+%PY% -c "import cryptography, argon2, openpyxl, PySide6.QtWidgets" >nul 2>&1
 if errorlevel 1 goto :fallo_pip
 
 echo.

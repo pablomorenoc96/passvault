@@ -10,19 +10,20 @@ from pathlib import Path
 # Permite ejecutar el script desde cualquier carpeta.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gestorpass.app import main  # noqa: E402
+from gestorpass.qt.app import main  # noqa: E402
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception as exc:  # pragma: no cover - red de seguridad de la GUI
+    except Exception as exc:  # pragma: no cover - last safety net of the window
         import traceback
-        from tkinter import messagebox
 
         traceback.print_exc()
         try:
-            messagebox.showerror("Gestor de Contrasenas",
-                                 f"Error inesperado:\n\n{exc}")
+            from PySide6.QtWidgets import QApplication, QMessageBox
+
+            app = QApplication.instance() or QApplication(sys.argv)
+            QMessageBox.critical(None, "PassVault", f"Error inesperado / Unexpected error:\n\n{exc}")
         except Exception:
             pass
         sys.exit(1)

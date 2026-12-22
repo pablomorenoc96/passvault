@@ -13,7 +13,7 @@ PELIGRO, AVISO, EXITO = "#e5484d", "#c98a0c", "#3fa45b"
 
 
 def L(es: str, en: str) -> str:
-    """Texts that the Tk interface never translated."""
+    """Short interface texts that are used only once."""
     return es if i18n.get_idioma() == "es" else en
 
 
