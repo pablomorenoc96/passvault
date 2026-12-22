@@ -123,3 +123,5 @@ Las pruebas se ejecutan automáticamente en Windows y Ubuntu en cada commit medi
 ## Licencia
 
 Licencia MIT. Consulta el archivo [LICENSE](LICENSE) para más información.
+
+La ventana usa [Qt](https://www.qt.io) mediante [PySide6](https://doc.qt.io/qtforpython-6/), con licencia [LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html). Los ejecutables publicados incluyen copias sin modificar de ambos. Para usar otra versión de Qt, ejecuta PassVault desde el código o vuelve a construirlo con `gestor_passwords.spec`. Código fuente de Qt: [download.qt.io](https://download.qt.io/official_releases/).

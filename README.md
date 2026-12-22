@@ -123,3 +123,5 @@ Automated tests run on Windows and Ubuntu on every commit via GitHub Actions.
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
+
+The window uses [Qt](https://www.qt.io) through [PySide6](https://doc.qt.io/qtforpython-6/), under the [LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html). The published executables include unmodified copies of both. To use another Qt version, run PassVault from source or rebuild it with `gestor_passwords.spec`. Qt source code: [download.qt.io](https://download.qt.io/official_releases/).
